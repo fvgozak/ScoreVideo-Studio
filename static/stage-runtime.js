@@ -63,7 +63,7 @@
    const width=clamp(Math.round(number(s.width,1280)),200,8192);
    const height=clamp(Math.round(number(s.height,720)),200,8192);
    return {
-     width,height,scoreEdits:root.ScoreEditor?.normalize(s.score_edits)||null,
+     width,height,autoImpact:s.camera_auto_impact===true,scoreEdits:root.ScoreEditor?.normalize(s.score_edits)||null,
      layoutScale:clamp(number(s.score_layout_scale,1),.5,4),
      designEdge:clamp(number(s.score_design_edge,0),0,1080),
      zoom:clamp(number(s.zoom,.9),.5,2),offsetSec:number(s.offset_sec,0),scoreVisible:meta.has_score!==false&&s.score_visible!==false,
@@ -81,7 +81,7 @@
        duration:clamp(number(p?.duration,1.6),.4,5),shake:clamp(number(p?.shake,0),0,1),timing:clamp(number(p?.timing,-.6),-2,1.5)
      })).filter(p=>p.key),
      // SCOREMOTION_MELODY_BETA_V1: same config in preview and render.html
-     effects:{...effect,melodyHighlight:s.melody_highlight||null},gpuEffects,scene,
+     effects:{...effect,melodyHighlight:s.melody_highlight||null,cameraMelodyTracking:root.ScoreMelodyTrackingV2054?.normalize(s.camera_melody_tracking),cameraMelodyCropTop:clamp(number(s.score_crop_top,0),0,50)},gpuEffects,scene,
      piano:{enabled:s.piano_enabled!==false,light:s.piano_light!==false,minimalMode:Boolean(s.minimal_mode),
        fxRenderer:['canvas','auto','pixi'].includes(s.fx_renderer)?s.fx_renderer:'canvas',
        gpuEffects,minimalPalette:effect.minimalPalette,
@@ -258,6 +258,7 @@
        throw error;}
    }
    async load(){
+     root.ScoreImpactShakeV20531?.clear(this.viewport);
      this._spatialTimingDirty=false;
      const previous=this.viewport.__scoreFxStage;
      if(previous&&previous!==this){
@@ -368,6 +369,7 @@
      }
    }
    setSettings(settings,{layout=false}={}){
+     root.ScoreImpactShakeV20531?.clear(this.viewport);
      const next=normalized(settings,this.meta);
      const prev=this.settings;this.settings=next;
      const changed=layout||this._spatialTimingDirty||JSON.stringify(prev.scene.engravingLuminous)!==JSON.stringify(next.scene.engravingLuminous)||(next.scene.engravingLuminous.strength>0&&prev.effects.glow!==next.effects.glow)||JSON.stringify(prev.scene.engravingMaterial)!==JSON.stringify(next.scene.engravingMaterial)||JSON.stringify(prev.scene.engravingStrokes)!==JSON.stringify(next.scene.engravingStrokes)||(prev.scene.notationStyle!==next.scene.notationStyle&&
@@ -408,6 +410,7 @@
      return Promise.resolve(this.piano?.dynamic?.lightingReady).then(()=>{this.seek(this.time);});
    }
    seek(time){
+     root.ScoreImpactShakeV20531?.clear(this.viewport);
      this.time=Math.max(0,Number(time)||0);
      if(!this.follower)return;
      this.follower.seek(this.time,true);
@@ -417,10 +420,11 @@
      this.drawScoreGpu();
      root.ScoreMotionBit?.mark(this);
      root.ScoreEditor?.onSeek(this);
+     root.ScoreImpactShakeV20531?.applyPreview(this,this.time);
    }
    getMeasureStarts(){return this.follower?.measureStarts||[];}
-   setSync(sync){if(this.meta.sync!==sync||this.follower?.sync!==sync){if(root.ScoreSpatialLayoutV204?.isAdaptive(this.settings.effects.scoreSpacingPreset)&&this.settings.scrollMode==='horizontal')this._spatialTimingDirty=true;}this.meta.sync=sync;if(this.follower){this.follower.setSync(sync);this.piano?.setFollower(this.follower);this.seek(this.time);}}
-   setCameraPoints(points){this.settings.cameraPoints=Array.isArray(points)?points:[];this.follower?.setCameraPoints(this.settings.cameraPoints);this.seek(this.time);}
+   setSync(sync){root.ScoreImpactShakeV20531?.clear(this.viewport);if(this.meta.sync!==sync||this.follower?.sync!==sync){if(root.ScoreSpatialLayoutV204?.isAdaptive(this.settings.effects.scoreSpacingPreset)&&this.settings.scrollMode==='horizontal')this._spatialTimingDirty=true;}this.meta.sync=sync;if(this.follower){this.follower.setSync(sync);this.piano?.setFollower(this.follower);this.seek(this.time);}}
+   setCameraPoints(points){root.ScoreImpactShakeV20531?.clear(this.viewport);this.settings.cameraPoints=Array.isArray(points)?points:[];this.follower?.setCameraPoints(this.settings.cameraPoints);this.seek(this.time);}
  }
  root.ScoreStage={normalized,Stage};
 })(typeof window==='undefined'?globalThis:window);

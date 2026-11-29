@@ -270,6 +270,7 @@
       return events;
     }
     rebuildAudioAxis(){
+      window.ScoreMelodyTrackingV2054?.invalidate(this);
       window.ScoreCameraContinuityV2051?.invalidate(this);
       window.ScoreSmoothCameraV202?.invalidate(this); // SCOREMOTION_SMOOTH_CAMERA_V202
       this.audioTimestamps=this.timestamps.map(t=>this.midiToAudio(t));
@@ -288,6 +289,7 @@
       if(this.noteTriggers.length>10000){for(const note of this.noteTriggers.slice(10000))this.longestTrigger=Math.max(this.longestTrigger,note.endAudio-note.audio);}
       this.measureStarts.forEach(m=>m.audio=this.midiToAudio(m.midi));
       ScoreFollower.assignHands(this.noteTriggers);
+      this.rebuildTrillLightAxis();
       this.prepareCameraAccents();
       this.resolveCameraPoints();
       this.bindCameraPointTargets();
@@ -650,10 +652,11 @@
       }
       // Measure the rendered notation before capturing noteheads and cursor geometry.
       if(this.scrollMode==='horizontal')this.centerEngraving();
+      this._melodyTrackingBounds=this.scrollMode==='horizontal'?this.measureEngravingBounds():null;
       window.ScoreEditor?.attach(this,url);
       const cursor=this.osmd.cursor;
       cursor.reset();cursor.show();
-      this.timestamps=[];this.beats=[];this.lines=[];this.positions=[];this.noteTriggers=[];this.tieContinuations=[];this.measureStarts=[];
+      this.timestamps=[];this.beats=[];this.lines=[];this.positions=[];this.noteTriggers=[];this.tieContinuations=[];this.measureStarts=[];this.trillLights=null;this.scoreLightEvents=null;
       // Rebuild note queues whenever OSMD is re-rendered (zoom/ink/layout).
       this.scoreNoteMatches=new Map();
       for(const hit of this.scoreNoteMatchesSource){
@@ -779,6 +782,13 @@
                     staffId:Number.isFinite(staffId)?staffId:null,instrumentRef,handHint,
                     voiceId:gn?.sourceNote?.ParentVoiceEntry?.ParentVoice?.VoiceId??null,
                     systemKey:systemIds.get(systemToken)});
+                // OSMD 2.3.1 OrnamentEnum.Trill = 0. A voice-entry ornament
+                // is ambiguous for chords, so only use a single written head.
+                const voice=gn.sourceNote?.ParentVoiceEntry;
+                const length=Number(gn.sourceNote?.Length?.RealValue)*4;
+                if(voice?.OrnamentContainer?.GetOrnament===0&&voice.Notes?.length===1&&Number.isFinite(length)&&length>0){
+                  this.noteTriggers.at(-1).trillEndBeat=val*4+length;
+                }
               }else if(origin){
                 const begin=this.scoreBeatToMidi(val*4);
                 const end=Number(origin.end_second);
@@ -806,6 +816,7 @@
       if(!this.timestamps.length)throw Error('MusicXML에서 음표 위치를 찾지 못했습니다.');
       cursor.reset();cursor.hide();
       this.attachUnmatchedChordHeads();
+      this.buildTrillLights();
       this.index=0;
       this.cameraBaseWidth=Math.max(this.viewport.clientWidth,this.container.scrollWidth,this.cameraSpace?.scrollWidth||0);
       this.cameraBaseHeight=Math.max(this.viewport.clientHeight,this.container.scrollHeight,this.cameraSpace?.scrollHeight||0);
@@ -814,8 +825,66 @@
       this.prepareDrawing();
       await window.ScoreMelodyHighlight?.prepare?.(this.noteTriggers,this.effects.melodyHighlight);
       this.setEffects({});
+      window.ScoreMelodyTrackingV2054?.syncUI(this);
       this.seek(0,true);
       return this.timestamps.length;
+    }
+    // Visual-only expansion of explicitly notated, matched trills. Preserve
+    // noteTriggers (alignment, camera points, melody analysis, drawing).
+    buildTrillLights(){
+      const originals=this.noteTriggers;
+      this.trillLights=new Map();
+      const trills=originals.filter(n=>Number.isFinite(n.trillEndBeat)&&Number.isInteger(n.soundingPitch)&&n.headEl);
+      if(!trills.length)return;
+      const when=e=>Number.isFinite(e.second)?e.second:this.beatToSeconds(e.beat);
+      const eventKey=(pitch,time)=>`${pitch}:${Math.round(time*1e6)}`;
+      const reserved=new Set(originals.map(n=>eventKey(n.soundingPitch,n.midi)));
+      const pending=[];
+      for(const n of trills){
+        const p=n.soundingPitch,end=this.scoreBeatToMidi(n.trillEndBeat),start=n.midi;
+        if(!Number.isFinite(end)||end-start<.10)continue;
+        const primary=(this.eventsByPitch.get(p)||[]).filter(e=>Math.abs(when(e)-start)<.000002);
+        if(primary.length!==1)continue;
+        const first=primary[0];
+        // Never borrow another MIDI track/channel's ornament attacks.
+        const same=e=>e.track===first.track&&e.channel===first.channel;
+        const lists=[p,p+1,p+2].map(pitch=>this.eventsByPitch.get(pitch)||[]);
+        const pool=[];
+        for(const list of lists){let l=0,h=list.length;while(l<h){const m=(l+h)>>>1;if(when(list[m])<=start+1e-6)l=m+1;else h=m;}
+          for(let i=l;i<list.length&&when(list[i])<end-1e-6;i++)if(same(list[i]))pool.push(list[i]);}
+        pool.sort((a,b)=>when(a)-when(b)||a.pitch-b.pitch);
+        // Require a real alternating run, not a held note, same-pitch
+        // repetition, or independently mapped neighboring melody.
+        const seq=[first];let upper=null;
+        for(const e of pool){const last=seq.at(-1),gap=when(e)-when(last);
+          if(gap<.025||gap>.45||reserved.has(eventKey(e.pitch,when(e)))||e.pitch===last.pitch)break;
+          if(e.pitch!==p){if(upper!==null&&upper!==e.pitch)break;upper=e.pitch;}
+          seq.push(e);
+        }
+        if(seq.length<3||upper===null)continue;
+        pending.push({n,seq,end});
+      }
+      const counts=new Map();for(const {seq} of pending)for(const e of seq.slice(1)){const k=eventKey(e.pitch,when(e));counts.set(k,(counts.get(k)||0)+1);}
+      for(const {n,seq,end} of pending){
+        if(seq.slice(1).some(e=>counts.get(eventKey(e.pitch,when(e)))>1))continue;
+        const pulses=seq.map((e,i)=>{const midi=when(e),next=i+1<seq.length?when(seq[i+1]):null;
+          const release=Number.isFinite(e.end_second)?e.end_second:midi+.08;
+          return {midi,midiEnd:Math.min(end,next??end,Math.max(midi,release)),velocity:e.velocity,trillPitch:e.pitch,nextMidi:next};});
+        this.trillLights.set(n,pulses);
+      }
+    }
+    rebuildTrillLightAxis(){
+      if(!this.trillLights?.size){this.scoreLightEvents=null;this.longestLightTrigger=this.longestTrigger;return;}
+      const events=[];let longest=.12;
+      for(const n of this.noteTriggers){const pulses=this.trillLights.get(n);
+        if(!pulses){events.push(n);longest=Math.max(longest,n.endAudio-n.audio);continue;}
+        for(const pulse of pulses){
+          // Inherit live melody/hand/style metadata from the original head.
+          const event=Object.assign(Object.create(n),pulse,{audio:this.midiToAudio(pulse.midi),endAudio:this.midiToAudio(pulse.midiEnd),nextTrillAudio:pulse.nextMidi===null?null:this.midiToAudio(pulse.nextMidi)});
+          events.push(event);longest=Math.max(longest,event.endAudio-event.audio);
+        }
+      }
+      events.sort((a,b)=>a.audio-b.audio);this.scoreLightEvents=events;this.longestLightTrigger=longest;
     }
     attachUnmatchedChordHeads(){
       // A few written chord heads may lack an exact MIDI match. Keep the
@@ -906,6 +975,7 @@
         const note=byKey.get(point.key);if(!note)return null;
         return Number.isFinite(note.noteX)&&Number.isFinite(note.noteY)?{...point,time:note.audio,x:note.noteX,y:note.noteY,beat:note.beat,pitch:note.pitch,measure:note.measure,systemKey:note.systemKey}:null;
       }).filter(Boolean).sort((a,b)=>a.time-b.time);
+      window.ScoreMelodyTrackingV2054?.invalidate(this);
       window.ScoreCameraContinuityV2051?.invalidate(this);
       this.buildCameraShots();
     }
@@ -1062,7 +1132,8 @@
           const ox=this.container.offsetLeft||0,oy=this.container.offsetTop||0;
           this.cameraScale=p.scale;this.cameraPivotX=p.pivotX;this.cameraPivotY=this.viewport.clientHeight*.5;
           this.container.style.transformOrigin=`${(p.pivotX-ox).toFixed(4)}px ${(this.cameraPivotY-oy).toFixed(4)}px`;
-          this.container.style.transform=p.scale!==1||p.x||p.y?`translate(${p.x.toFixed(4)}px,${p.y.toFixed(4)}px) scale(${p.scale.toFixed(6)})`:'';
+          const melodyY=window.ScoreMelodyTrackingV2054?.shift(this,t,p.scale,this.cameraPivotY)??0;
+          this.container.style.transform=p.scale!==1||p.x||p.y||melodyY?`translate(${p.x.toFixed(4)}px,${(p.y+melodyY).toFixed(4)}px) scale(${p.scale.toFixed(6)})`:'';
           if(this.cameraSpacer&&this.cameraBaseWidth&&this.cameraBaseHeight){
             this.cameraSpacer.style.width=Math.ceil(this.cameraBaseWidth*p.scale)+'px';
             this.cameraSpacer.style.height=Math.ceil(this.cameraBaseHeight*p.scale)+'px';
@@ -1086,10 +1157,12 @@
         const contentWidth=Math.max(this._scoreContentWidth,this.cameraBaseWidth||0)*scale;
         const anchorBase=clamp(Number(this.effects.scorePositionX??38)/100,.05,.95);
         const anchor=this.cameraMode==='cinematic'?clamp(anchorBase+.016*Math.sin(t*.13),.05,.95):anchorBase;
+        const smoothX=this.cameraMode==='smooth-flow'?window.ScoreSmoothCameraV202?.scroll(this,t,this.viewport.clientWidth,contentWidth,anchor,ScoreFollower.cursorAt(t,this.positions,this.effects.cursorMotion)?.x):null;
         this.viewport.scrollLeft=dynamic&&cursor
           ?clamp(screenX(cursor.x)-this.viewport.clientWidth*clamp(anchorBase,.32,.48),0,Math.max(maxX,contentWidth-this.viewport.clientWidth))
-          :((this.cameraMode==='smooth-flow' ? window.ScoreSmoothCameraV202?.scroll(this,t,this.viewport.clientWidth,contentWidth,anchor,ScoreFollower.cursorAt(t,this.positions,this.effects.cursorMotion)?.x) : null) ?? ScoreFollower.cameraX(t,this.positions,this.viewport.clientWidth,contentWidth,anchor));
+          :(smoothX ?? ScoreFollower.cameraX(t,this.positions,this.viewport.clientWidth,contentWidth,anchor));
         this.viewport.scrollTop=0;
+        if(this.cameraMode==='smooth-flow'&&Number.isFinite(smoothX)){const y=window.ScoreMelodyTrackingV2054?.shift(this,t)??0;if(y)this.container.style.transform=`translateY(${y.toFixed(4)}px)`;}
         return;
       }
       if(!this.lines.length)return;
@@ -1179,7 +1252,7 @@
       this.clearActiveNodes();
       if(this.overlay?.childElementCount)this.overlay.replaceChildren();
       if(effect.minimalMode){
-        const events=this.noteTriggers,earliest=t-(this.longestTrigger||.12)-.001;
+        const events=this.scoreLightEvents||this.noteTriggers,earliest=t-(this.longestLightTrigger||this.longestTrigger||.12)-.001;
         let lo=0,hi=events.length;
         while(lo<hi){const m=(lo+hi)>>>1;if(events[m].audio<earliest)lo=m+1;else hi=m;}
         const activate=entry=>{
@@ -1191,13 +1264,13 @@
         };
         for(let i=lo;i<events.length&&events[i].audio<=t;i++){
           const entry=events[i];
-          if(t<Math.max(entry.audio+.08,entry.endAudio))activate(entry);
+          if((entry.nextTrillAudio==null||t<entry.nextTrillAudio)&&t<Math.max(entry.audio+.08,entry.endAudio))activate(entry);
         }
         for(const hold of this.activeTies(t))activate(hold);
         return;
       }
       if(!effect.sparkle&&!effect.noteMotion)return;
-      const events=this.noteTriggers;
+      const events=this.scoreLightEvents||this.noteTriggers;
       let lo=0,hi=events.length;
       while(lo<hi){const m=(lo+hi)>>>1;if(events[m].audio<t-1.05)lo=m+1;else hi=m;}
       // Ties continue across a bar without another MIDI attack: illuminate
@@ -1218,6 +1291,7 @@
       const box=this.container.getBoundingClientRect();
       for(let i=lo;i<events.length&&events[i].audio<=t+.03;i++){
         const entry=events[i],elapsed=t-entry.audio;
+        if(entry.nextTrillAudio!=null&&t>=entry.nextTrillAudio)continue;
         const dyn=ScoreFollower.dynamics(entry.velocity,elapsed,effect);
         if(!dyn.alive)continue;
         const motionEl=entry.el,el=entry.headEl||motionEl;

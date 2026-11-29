@@ -1,0 +1,15 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const root=process.argv[2]||'.',ctx={window:{}};vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'static/score-core.js'),'utf8'),ctx);const F=ctx.window.ScoreFollower;
+const make=(events,flag=true,extra=[])=>{const f=new F({tempoMap:[{beat:0,second:0,tempo_us:500000}],noteEvents:events});const n={pitch:72,soundingPitch:72,midi:0,midiEnd:.07,audio:0,endAudio:.07,velocity:80,scoreKey:'0:72:0',headEl:{},...(flag?{trillEndBeat:4}:{})};f.noteTriggers=[n,...extra];f.buildTrillLights();f.rebuildTrillLightAxis();return {f,n};};
+const events=Array.from({length:20},(_,i)=>({beat:i*.2,second:i*.1,pitch:i%2?74:72,velocity:80+i,end_second:i*.1+.07,track:0,channel:0}));
+let {f,n}=make(events);assert.equal(f.noteTriggers.length,1);assert.equal(f.scoreLightEvents.length,20);assert.equal(f.scoreLightEvents[19].headEl,n.headEl);assert.equal(f.scoreLightEvents[19].velocity,99);assert.equal(f.scoreLightEvents[19].trillPitch,74);assert.equal(f.scoreLightEvents[19].scoreKey,n.scoreKey);n.melodyHighlight={role:'melody'};assert.equal(f.scoreLightEvents[19].melodyHighlight.role,'melody');f.offsetSec=.3;f.rebuildTrillLightAxis();assert(Math.abs(f.scoreLightEvents[19].audio-2.2)<1e-8);
+assert.equal(make(events,false).f.scoreLightEvents,null,'ordinary repeated notes unchanged');
+assert.equal(make(events.map(e=>({...e,pitch:72}))).f.scoreLightEvents,null,'same pitch is not a trill');
+assert.equal(make(events.map(e=>({...e,track:e.pitch===74?1:0}))).f.scoreLightEvents,null,'do not borrow other track');
+assert.equal(make(events.map(e=>({...e,channel:e.pitch===74?1:0}))).f.scoreLightEvents,null,'do not borrow other channel');
+assert.equal(make(events,true,[{pitch:74,soundingPitch:74,midi:.1,midiEnd:.17,audio:.1,endAudio:.17}]).f.scoreLightEvents,null,'reserved ordinary notes');
+assert.equal(make(events.slice(0,2)).f.scoreLightEvents,null,'insufficient evidence');
+assert.equal(make(events.map(e=>({...e,pitch:e.pitch===74?73:72}))).f.scoreLightEvents.length,20,'semitone trill');
+assert.equal(make(events.concat([{...events[0],track:1}])).f.scoreLightEvents,null,'ambiguous primary');
+assert.equal(make(events.concat([{beat:4,second:2,pitch:72,velocity:80,end_second:2.1,track:0,channel:0}])).f.scoreLightEvents.length,20,'exclusive written end');
+console.log('PASS: trill light mapping, actual attack velocity, metadata, offset, ambiguity and non-trill guards');

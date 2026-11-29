@@ -216,3 +216,16 @@ footer{display:none}
 
 /* ScoreMotion: hide legacy zoom reset control (keep DOM anchor). */
 #zoomResetButton { display: none !important; }
+
+/* V2.0.6.1: compact composition actions alongside the aspect selector. */
+.preview-zoom-bar{flex-wrap:wrap;justify-content:space-between;align-content:center}
+.preview-zoom-bar .preview-aspect-control{flex:0 1 auto;flex-wrap:wrap;max-width:100%;gap:6px}
+.composition-toolbar-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:100%}
+.preview-zoom-bar .composition-toolbar-actions button{width:auto;height:28px;padding:0 9px;font-size:11px;white-space:nowrap;line-height:1.2}
+.preview-zoom-bar #compositionApply206:not(:disabled){background:#21464b;border-color:#48888e;color:#c7fcf4}
+.preview-zoom-bar .composition-toolbar-actions button:disabled{opacity:.42;cursor:default}
+.preview-zoom-bar .preview-inline-zoom{flex:0 0 auto;gap:5px;min-width:0;max-width:100%;margin-left:auto}
+.preview-zoom-bar .preview-inline-zoom #zoom{flex:0 0 72px;width:72px;min-width:72px;max-width:72px;margin:0}
+.preview-zoom-bar #compositionProposal206,.preview-zoom-bar #compositionStatus206{flex:0 0 100%;min-width:0;font-size:11px;line-height:1.45;color:#a4c4d4;overflow-wrap:anywhere}
+.preview-zoom-bar #compositionSummary206{display:block;min-width:0;white-space:pre-wrap;text-align:left;font-size:11px;font-weight:400;color:#c0d7e5}
+.preview-zoom-bar #compositionStatus206:empty{display:none}

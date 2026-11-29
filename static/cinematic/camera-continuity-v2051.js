@@ -33,7 +33,7 @@
   let lo=0,hi=plan.events.length;while(lo<hi){const m=(lo+hi)>>>1;if(plan.events[m].start<=t)lo=m+1;else hi=m;}
   let manualMask=1,autoMask=1,manualZoom=0,autoZoom=0,manualShift=0,manualWeight=0,autoWeight=0,shakeX=0,shakeY=0,autoShakeX=0,autoShakeY=0;
   for(let i=lo-1;i>=0;i--){const e=plan.events[i];if(e.prefixEnd<t)break;const v=envelope(e,t);if(!v)continue;
-   const z=v*(e.zoom-1),phase=(t-e.start)*Math.PI*2*1.25,sx=Math.sin(phase)*1.8*e.shake*v,sy=Math.sin(phase*1.08+.45)*1.25*e.shake*v;
+   const z=v*(e.zoom-1),phase=(t-e.start)*Math.PI*2*1.25,legacyShake=root.ScoreImpactShakeV20531?0:e.shake,sx=Math.sin(phase)*1.8*legacyShake*v,sy=Math.sin(phase*1.08+.45)*1.25*legacyShake*v;
    if(e.auto){autoZoom+=z;autoMask*=1-v;autoWeight+=v;autoShakeX+=sx;autoShakeY+=sy;}else{manualMask*=1-v;manualZoom+=z;manualShift+=e.shift*v;manualWeight+=v;shakeX+=sx;shakeY+=sy;}
   }
   // Manual shots smoothly suppress auto shots, rather than cutting at boundaries.

@@ -352,7 +352,7 @@
       // Otherwise repeated preview frames grow the Canvas state stack.
       try {
       ctx.beginPath();ctx.rect(cropX,cropY,cropW,cropH);ctx.clip();
-      const events=follower.noteTriggers||[];
+      const events=follower.scoreLightEvents||follower.noteTriggers||[];
       let low=0,high=events.length;
       const trailDuration=gpuTrails?this.gpuEffects.trails.duration:s.trailDuration;
       const history=Math.max(1.8,s.scoreParticles.on?s.scoreParticles.life:0,(s.fxMode==='trail'||gpuTrails)?trailDuration:0);
@@ -367,6 +367,7 @@
       while(accentIndex<accents.length&&accents[accentIndex].time<(events[low]?.audio??t)-.075)accentIndex++;
       for(let i=low;i<events.length&&events[i].audio<=t+.015;i++){
         const e=events[i],age=t-e.audio;
+        if(e.nextTrillAudio!=null&&t>=e.nextTrillAudio)continue;
         // SCOREMOTION_MELODY_BETA_V1
         const melodyGain=root.ScoreMelodyHighlight?.gain?.(e,follower.effects?.melodyHighlight)??1;
         if(melodyGain<=0)continue;

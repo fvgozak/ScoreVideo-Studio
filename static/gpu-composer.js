@@ -74,6 +74,26 @@
    }
    return tiles;
  };
+ // Camera zoom changes only destination geometry. Rasterize in a fixed
+ // score-local grid at the maximum supported 1.6x zoom, independent of pose.
+ // Integer canonical dimensions/indices keep keys stable even on very long SVGs.
+ const CAMERA_RASTER_SCALE=1.6;
+ function cameraTiles(svg,full,visible,sx,sy,maxTexture){
+   const bw=svg.clientWidth,bh=svg.clientHeight;
+   if(![bw,bh,full.width,full.height,sx,sy,maxTexture].every(v=>Number.isFinite(v)&&v>0))return null;
+   const cw=Math.ceil(bw*sx*CAMERA_RASTER_SCALE),ch=Math.ceil(bh*sy*CAMERA_RASTER_SCALE);
+   const size=Math.min(TILE_PX,Math.floor(maxTexture));
+   if(!Number.isSafeInteger(cw)||!Number.isSafeInteger(ch)||size<1)return null;
+   const grid={left:0,top:0,width:cw,height:ch};
+   const v={left:(visible.left-full.left)*cw/full.width,right:(visible.right-full.left)*cw/full.width,
+     top:(visible.top-full.top)*ch/full.height,bottom:(visible.bottom-full.top)*ch/full.height};
+   return tileRange(grid,v,1,1,size).map(t=>{
+     const x=t.x0/cw,y=t.y0/ch,ww=t.width/cw,hh=t.height/ch;
+     return {key:`camera-grid-v1:${cw}:${ch}:${size}:${bw}:${bh}:${t.ix}:${t.iy}`,
+       crop:{full:{left:0,top:0,width:bw,height:bh},visible:{left:x*bw,top:y*bh,width:ww*bw,height:hh*bh},width:t.width,height:t.height},
+       rect:{left:full.left+x*full.width,top:full.top+y*full.height,width:ww*full.width,height:hh*full.height}};
+   });
+ }
  class GPUComposer{
    constructor(app,PIXI,stage){
      this.PIXI=PIXI;this.app=app;this.stage=stage;this.gpu=true;
@@ -487,6 +507,8 @@
    }
    async compose(time){
      const stage=this.stage,settings=stage.settings,w=settings.width,h=settings.height;
+     const impact=root.ScoreImpactShakeV20531;
+     if(impact){impact.clear(stage.viewport);impact.applyGpu(this.root,impact.identity,w,h);}
      const t0=performance.now(),metrics={backgroundMs:0,pianoMs:0,scoreMs:0,effectsMs:0,svgDecodeMs:0,svgDecodes:0,
        tileCacheHits:0,tileCacheBytes:0,visibleTiles:0};
      this.frameNumber++;this.cacheHits=0;this.cacheMisses=0;
@@ -577,9 +599,20 @@
              await draw('full',this.drawOverlayGroup);
            }else await draw('live',this.scoreGroup);
          };
-         if(oversized){
-           const visible={left:Math.max(r.left,regionRect.left),top:Math.max(r.top,regionRect.top),
-             right:Math.min(r.right,regionRect.right),bottom:Math.min(r.bottom,regionRect.bottom)};
+         const visible={left:Math.max(r.left,regionRect.left),top:Math.max(r.top,regionRect.top),
+           right:Math.min(r.right,regionRect.right),bottom:Math.min(r.bottom,regionRect.bottom)};
+         const follower=stage.follower;
+         const zoomMode=(['continuous-points','points'].includes(follower?.cameraMode)&&follower?.cameraPoints?.length>0)
+           ||(follower?.cameraMode==='dynamic'&&follower?.cameraAccents?.length>0);
+         // Only OSMD score SVGs inside the transformed container use this grid.
+         // Other SVG overlays and unzoomed modes retain the original path.
+         const stable=zoomMode&&follower.container?.contains(svg)?cameraTiles(svg,r,visible,sx,sy,maxTexture):null;
+         if(stable){
+           metrics.visibleTiles+=stable.length;
+           for(const tile of stable){const d=tile.rect;
+             await raster(tile.crop,tile.key,{x:(d.left-base.left)*sx,y:(d.top-base.top)*sy,width:d.width*sx,height:d.height*sy});
+           }
+         }else if(oversized){
            const tiles=tileRange(r,visible,sx,sy,Math.min(TILE_PX,maxTexture));
            metrics.visibleTiles+=tiles.length;
            for(const tile of tiles){
@@ -694,6 +727,7 @@
          this.place(tile.image,{x:rect.x-tile.pad,y:rect.y-tile.pad,width:Math.ceil(rect.width)+2*tile.pad,height:Math.ceil(rect.height)+2*tile.pad},this.root,alpha);
        }
      }
+     if(impact)impact.applyGpu(this.root,impact.pose(stage,time),w,h);
      this.app.render();
      if(this.frameNumber===1&&stage.piano?.dynamic?.renderer?.gl){
        // First-frame probe samples *both* WebGL drawing buffers. It separates
@@ -741,6 +775,7 @@
    }
    async prepare(){this.css=await fetch('/static/stage.css').then(r=>{if(!r.ok)throw Error('Score CSS missing');return r.text();});return this;}
    drawSimple(frame){
+     const impact=root.ScoreImpactShakeV20531;if(impact)impact.applyGpu(this.root,impact.identity,this.app.renderer.width,this.app.renderer.height);
      this.root.removeChildren();this.background.clear().rect(0,0,this.app.renderer.width,this.app.renderer.height).fill(0x0c1420);
      const w=this.app.renderer.width,h=this.app.renderer.height;
      this.background.rect((frame*7)%w,h*.25,25,h*.45).fill(0x68dced);
@@ -804,5 +839,5 @@
  async function createSimpleComposer(width=1280,height=720){return GPUComposer.create(null,width,height);}
 
  root.ScoreGpuComposer={createDiagnosticComposer,createSimpleComposer,
-   _test:{tileRange,TILE_PX,MAX_TILE_BYTES,pianoLayerBox,GPUComposer,paddedBox,quantizeBlur,MAX_EFFECT_BYTES,MAX_EFFECT_ENTRIES,headBox,headBlur,normalizePath}};
+   _test:{cameraTiles,CAMERA_RASTER_SCALE,tileRange,TILE_PX,MAX_TILE_BYTES,pianoLayerBox,GPUComposer,paddedBox,quantizeBlur,MAX_EFFECT_BYTES,MAX_EFFECT_ENTRIES,headBox,headBlur,normalizePath}};
 })(window);

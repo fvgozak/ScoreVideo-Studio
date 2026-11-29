@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const r=path.resolve(process.argv[2]||'.'),A=require(path.join(r,'static/cinematic/impact-shake-v20531.js'));
+const n=(audio,pitch,velocity=100,scoreKey=`${audio}/${pitch}`)=>({audio,pitch,velocity,scoreKey});
+const notes=[n(1,36),n(1.025,48),n(1.2,36),n(1.2,48),n(2,60),n(2,72),n(3,36,76),n(3,48,110),n(4,36),n(4,43),n(5,36),n(5.05,48),n(6,36,80),n(6,48,80),n(7,50),n(7.01,36),n(7.04,48)];
+const auto=A.automatic(notes);assert.equal(auto.candidates,3);assert.equal(auto.suppressed,1);assert.deepEqual(auto.events.map(e=>e.time),[1.025,7.04]);
+assert.equal(A.automatic([n(1,48,88),n(1,60,78)]).events.length,1);
+assert.equal(A.automatic([n(1,49,127),n(1,61,127)]).events.length,0);
+assert.equal(A.automatic([{...n(1,72),soundingPitch:36},{...n(1,84),soundingPitch:48}]).events.length,1);
+const points=[{key:notes[0].scoreKey,time:1,shake:1,timing:-2,duration:5},{key:'tie',time:3,shake:1},{key:notes[0].scoreKey,time:1,shake:.4}];
+const before=JSON.stringify([points,notes]);const plan=A.build(points,notes,true);assert.equal(plan.merged,1);assert.equal(plan.skipped,1);assert.equal(plan.suppressedByManual,1);assert.equal(plan.events.length,2);assert.equal(plan.events[0].source,'manual');assert.equal(JSON.stringify([points,notes]),before);
+assert.deepEqual(A.sample(plan,.999,1920,1080),A.identity);assert.deepEqual(A.sample(plan,1,1920,1080),A.identity);assert.deepEqual(A.sample(plan,1.86,1920,1080),A.identity);
+let peak=0;for(let t=0;t<8;t+=1/600){for(const [w,h] of [[1920,1080],[1080,1920],[1080,1080],[2560,1440]]){const p=A.sample(plan,t,w,h),o=A.offset(p,w,h);assert(o.x<=1e-8&&o.y<=1e-8);assert(o.x+p.scale*w>=w-1e-8&&o.y+p.scale*h>=h-1e-8);assert(p.scale<1.08);if(w===1920)peak=Math.max(peak,Math.abs(p.y));}}
+assert(peak>18&&peak<38);const t=1.04,p=A.sample(plan,t,1920,1080),p2=A.sample(plan,t,2560,1440);assert(Math.abs(p2.y-p.y*4/3)<1e-9);assert.equal(p.scale,p2.scale);
+const ts=Array.from({length:1000},(_,i)=>i/120),samples=ts.map(t=>A.sample(plan,t,1920,1080));assert.deepEqual(ts.slice().reverse().map(t=>A.sample(plan,t,1920,1080)),samples.slice().reverse());
+const v={style:{translate:'',scale:'',transformOrigin:'top left',transform:'scale(.5)'},getBoundingClientRect:()=>({width:960,height:540})};const stage={viewport:v,follower:{cameraMode:'continuous-points',scrollMode:'horizontal',cameraPoints:points,noteTriggers:notes},settings:{width:1920,height:1080,autoImpact:true},time:t};
+assert.equal(A.report(stage).manualEvents,1);assert.equal(A.report(stage).autoEvents,1);A.applyPreview(stage);assert.notEqual(v.style.scale,'');assert.equal(v.style.transform,'scale(.5)');A.clear(v);assert.equal(v.style.scale,'');assert.equal(v.style.transformOrigin,'top left');
+const root={position:{set(x,y){this.x=x;this.y=y;}},scale:{set(x){this.x=x;}}};A.applyGpu(root,p,1920,1080);assert.deepEqual([root.position.x,root.position.y],[A.offset(p,1920,1080).x,A.offset(p,1920,1080).y]);A.applyGpu(root,A.identity,1920,1080);assert.deepEqual([root.position.x,root.position.y,root.scale.x],[0,0,1]);
+stage.follower.cameraMode='smooth-flow';assert.equal(A.report(stage).manualEvents,0);assert.equal(A.report(stage).autoEvents,2);stage.settings.autoImpact=false;assert.equal(A.report(stage).status,'inactive');stage.settings.autoImpact=true;stage.follower.cameraMode='points';assert.equal(A.report(stage).status,'inactive');
+const src=fs.readFileSync(path.join(r,'static/gpu-composer.js'),'utf8');assert(src.indexOf('impact.clear(stage.viewport)')<src.indexOf('const base=stage.viewport.getBoundingClientRect()'));assert(src.indexOf('impact.applyGpu(this.root,impact.pose(stage,time),w,h)')<src.indexOf('this.app.render();'));
+console.log('PASS: bass octave/velocity gates, rolled octave, cooldown, manual precedence, no mutation, causal/deterministic decay, frame coverage, resolution scaling, DOM/GPU transform and mode isolation; peak vertical '+peak.toFixed(2)+'px');

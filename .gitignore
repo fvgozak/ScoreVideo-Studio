@@ -35,6 +35,7 @@ static/*.bak*
 /scripts/light_bounce_*_payload/
 /scripts/compact_svg_v151_payload/
 /scripts/continuity2051_payload/
+/scripts/*_payload/
 /scripts/install_*
 /scripts/fix_*
 /scripts/repair_*

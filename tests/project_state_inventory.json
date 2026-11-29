@@ -1,5 +1,5 @@
 {
-  "count": 179,
+  "count": 184,
   "ids": [
     "aspectRatio",
     "customAspectHeight",
@@ -179,7 +179,12 @@
     "engravingMaterial",
     "engravingMaterialStrength",
     "engravingLuminousStrength",
-    "engravingLuminousRadius"
+    "engravingLuminousRadius",
+    "cameraAutoImpactV20531",
+    "cameraMelodyTargetV2054",
+    "cameraMelodyAlgorithmV2054",
+    "cameraMelodyVoiceV2054",
+    "cameraMelodyStrengthV2054"
   ],
   "types": {
     "aspectRatio": "string",
@@ -360,6 +365,11 @@
     "engravingMaterialStrength": "string",
     "engravingLuminousStrength": "string",
     "engravingLuminousRadius": "string",
-    "scoreSpacingPreset": "string"
+    "scoreSpacingPreset": "string",
+    "cameraAutoImpactV20531": "boolean",
+    "cameraMelodyTargetV2054": "string",
+    "cameraMelodyAlgorithmV2054": "string",
+    "cameraMelodyVoiceV2054": "string",
+    "cameraMelodyStrengthV2054": "string"
   }
 }

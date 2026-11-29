@@ -31,7 +31,7 @@
    }
  }
  const persistent=['fxRenderer','gpuPreset','gpuClassicOn','gpuClassicStrength','gpuBloomOn','gpuBloomStrength','gpuOutlineOn','gpuOutlineStrength','gpuStardustOn','gpuStardustStrength','pedalResonance','sustainAfterglow','minimalMode','minimalPaletteMode','minimalNoteColor','minimalWhiteColor','minimalBlackColor','minimalPedalColor','paperColor','staffColor','inkColor','accentColor','glowColor','cursorColor','cursorVisible','cursorMotion','themeColor','paletteTheme','inverted','glitter','sparkle','velocityReactive','noteMotion','motionStrength','drawScore','scoreVisible','pianoEnabled','pianoCamera','pianoVerticalOffset','pianoKeyStyle','pianoWhiteKeyColor','pianoBlackKeyColor','scoreImpactEnabled','scoreImpactStrength','pianoLight','pianoLightStrength','layoutMode','scoreSpacingPreset','notationStyle','engravingStaffWidth','engravingStemWidth','engravingBeamWidth','engravingRoughness','engravingMaterial','engravingMaterialStrength','engravingLuminousStrength','engravingLuminousRadius','scorePosX','scorePosY','zoom','aspectRatio','outputQuality','resolution','fps','backgroundOpacity','backgroundFit','backgroundPosX','backgroundPosY',
- 'scoreAreaX','scoreAreaWidth','scoreAreaHeight','scoreCropTop','scoreMarginTop','scoreMarginBottom','scorePanelColor','scorePanelOpacity','renderMode','videoQuality','videoBitrate','sceneTemplate','cameraMode','fxMode','fxStrength','lightColorMode','velocityScale','auroraPreset','auroraLow','auroraHigh','titleText','titleFont','titleGap','artistText','creditText','showText','animateBackground','sceneStartColor','sceneEndColor','sceneStartGlow','sceneEndGlow','transitionTime','trailUpperColor','trailLowerColor','trailLength','trailBrightness','trailThickness','trailDuration','customAspectWidth','customAspectHeight',
+ 'scoreAreaX','scoreAreaWidth','scoreAreaHeight','scoreCropTop','scoreMarginTop','scoreMarginBottom','scorePanelColor','scorePanelOpacity','renderMode','videoQuality','videoBitrate','sceneTemplate','cameraMode','cameraAutoImpactV20531','cameraMelodyTargetV2054','cameraMelodyAlgorithmV2054','cameraMelodyVoiceV2054','cameraMelodyStrengthV2054','fxMode','fxStrength','lightColorMode','velocityScale','auroraPreset','auroraLow','auroraHigh','titleText','titleFont','titleGap','artistText','creditText','showText','animateBackground','sceneStartColor','sceneEndColor','sceneStartGlow','sceneEndGlow','transitionTime','trailUpperColor','trailLowerColor','trailLength','trailBrightness','trailThickness','trailDuration','customAspectWidth','customAspectHeight',
  'scoreParticlesOn','scoreParticleStyle','scoreParticleCount','scoreParticleSize','scoreParticleSpeed','scoreParticleLife','scoreParticleBrightness',
  'scoreFxPreset','scoreColorPreset','keyboardFxPreset','keyboardColorPreset','keyboardColorLow','keyboardColorHigh','keyboardVelocityColor','keyboardPaletteLink','keyboardVelocityScale','keyboardGlowSize','keyboardParticleDensity','keyboardParticleSize','keyboardParticleLife','keyboardCurlStrength','keyboardDensityFastWeight','keyboardBloomStrength','keyboardBloomRadius','keyboardVelocityContrast',
  'paletteApplyScore','paletteApplyGlow','paletteApplyKeyboard','paletteApplyBackground',
@@ -47,7 +47,7 @@
  // single-line stage DOM (not the transient blob: image URL).
  const NEW_PROJECT_DEFAULTS=Object.freeze({
    engravingStaffWidth:'100',engravingStemWidth:'100',engravingBeamWidth:'100',engravingRoughness:'0',engravingMaterial:'none',engravingMaterialStrength:'65',engravingLuminousStrength:'0',engravingLuminousRadius:'3',
-   layoutMode:'singleline',scoreSpacingPreset:'original',aspectRatio:'16:9',outputQuality:'1080',
+   layoutMode:'singleline',scoreSpacingPreset:'original',cameraAutoImpactV20531:false,cameraMelodyTargetV2054:'all',cameraMelodyAlgorithmV2054:'v2c',cameraMelodyVoiceV2054:'',cameraMelodyStrengthV2054:'35',aspectRatio:'16:9',outputQuality:'1080',
    scoreAreaX:'50',scoreAreaWidth:'100',scoreAreaHeight:'50',
    scoreMarginTop:'4',scoreMarginBottom:'9',scoreCropTop:'0',
    scorePanelColor:'#141a23',scorePanelOpacity:'55',
@@ -132,6 +132,8 @@
    try{
      activeProjectState=structuredClone(state);
      $('scoreSpacingPreset').value='original';
+     $('cameraAutoImpactV20531').checked=false;
+     $('cameraMelodyTargetV2054').value='all';$('cameraMelodyAlgorithmV2054').value='v2c';$('cameraMelodyVoiceV2054').value='';$('cameraMelodyStrengthV2054').value='35';
      for(const [id,value] of Object.entries({'engravingStaffWidth': '100', 'engravingStemWidth': '100', 'engravingBeamWidth': '100', 'engravingRoughness': '0','engravingMaterial':'none','engravingMaterialStrength':'65','engravingLuminousStrength':'0','engravingLuminousRadius':'3'}))if(state.settings.controls[id]===undefined&&$(id))$(id).value=value;
      for(const [id,value] of Object.entries(state.settings.controls||{})){
        if(!persistent.includes(id))continue;
@@ -330,16 +332,18 @@
  function readCameraPoints(){try{const raw=JSON.parse(localStorage.getItem(cameraPointStoreKey())||'[]');return Array.isArray(raw)?raw.slice(0,500):[];}catch(_){return[];}}
  let selectedCameraPoint='',cameraPointPicking=false;
  const pointCameraMode2051=()=>['points','continuous-points'].includes($('cameraMode').value);
- const preferredPointMode2051=()=>stage?.follower?.scrollMode==='horizontal'?'continuous-points':'points';
+ const preferredPointMode2051=()=>$('layoutMode').value==='singleline'?'continuous-points':'points';
+ const cameraControls2052=window.ScoreCameraControlsV2052.mount({get:$,horizontal:()=>$('layoutMode').value==='singleline',busy:()=>renderUiActive||offlineActive||!!webmRecorder||performanceBusy,translate:k=>window.ScoreI18n.t(k),commit:()=>{if(!pointCameraMode2051()){cameraPointPicking=false;renderCameraPointList();}queueApply();}});
  function writeCameraPoints(points){if(!project)return;localStorage.setItem(cameraPointStoreKey(),JSON.stringify(points.slice(0,500)));stage?.setCameraPoints(points);renderCameraPointList();saveSettings();}
  function noteName(pitch){const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];return `${names[((pitch%12)+12)%12]}${Math.floor(pitch/12)-1}`;}
  function renderCameraPointList(){
    const list=$('cameraPointList');if(!list)return;const points=readCameraPoints();list.replaceChildren();
    for(const point of points){const button=document.createElement('button');button.type='button';button.className='camera-point-item'+(point.key===selectedCameraPoint?' selected':'');button.textContent=`${point.auto?'✦ ':''}마디 ${point.measure||'—'} · ${noteName(Number(point.pitch)||60)}`;button.title=point.auto?`자동 제안 · ${point.kind||'음표'}`:'수동 포인트';button.addEventListener('click',()=>{selectedCameraPoint=point.key;syncCameraPointControls();renderCameraPointList();const resolved=stage?.follower?.cameraPoints?.find(p=>p.key===point.key);if(resolved)seekTo(resolved.time);});list.append(button);}
    $('cameraPointControls').hidden=!points.some(p=>p.key===selectedCameraPoint);
-   $('cameraPointStatus').textContent=cameraPointPicking?'미리보기에서 음표를 클릭하세요. 다시 누르면 선택을 마칩니다.':points.length?`${points.length}개 포인트 · 목록에서 줌·타이밍·지속 시간을 조절하세요.`:'포인트 없음 · Points 모드를 고르고 미리보기 음표를 눌러 추가하세요.';
+   $('cameraPointStatus').textContent=cameraPointPicking?'미리보기에서 음표를 클릭하세요. 다시 누르면 선택을 마칩니다.':points.length?`${points.length}개 포인트 · 목록에서 줌·타이밍·지속 시간을 조절하세요.`:window.ScoreI18n.t('camera2052.pointHelp');
    $('cameraPointModeToggle').textContent=cameraPointPicking?'✓ 음표 선택 끝내기':'＋ 프리뷰에서 음표 포인트 찍기';
    stage?.follower?.setCameraPointPicking(cameraPointPicking);
+   if(cameraPointPicking)window.ScoreImpactShakeV20531?.clear(stage?.viewport);
  }
  function syncCameraPointControls(){const p=readCameraPoints().find(x=>x.key===selectedCameraPoint);if(!p)return;for(const [id,key] of [['cameraPointZoom','zoom'],['cameraPointDuration','duration'],['cameraPointShake','shake'],['cameraPointTiming','timing']])$(id).value=String(p[key]??({zoom:1.3,duration:1.6,shake:0,timing:-.6}[key]));$('cameraPointZoomVal').textContent=`${Math.round(Number(p.zoom||1.3)*100)}%`;$('cameraPointDurationVal').textContent=`${Number(p.duration||1.6).toFixed(1)}초`;$('cameraPointShakeVal').textContent=`${Math.round(Number(p.shake||0)*100)}%`;const timing=Number.isFinite(Number(p.timing))?Number(p.timing):-.6;$('cameraPointTimingVal').textContent=timing<0?`${Math.abs(timing).toFixed(2)}초 먼저`:`${timing.toFixed(2)}초 뒤`;}
  window.ScoreCameraPointEditor={active:()=>cameraPointPicking&&!renderUiActive,add(data){if(renderUiActive)return;const points=readCameraPoints();let point=points.find(p=>p.key===data.key);if(!point){point={key:data.key,measure:data.measure,pitch:data.pitch,beat:data.beat,zoom:1.3,duration:1.6,shake:0,timing:-.6};points.push(point);}selectedCameraPoint=point.key;writeCameraPoints(points);if(!pointCameraMode2051()){$('cameraMode').value=preferredPointMode2051();if(stage?.follower)stage.follower.cameraMode=$('cameraMode').value;queueApply();}syncCameraPointControls();if(Number.isFinite(data.time))seekTo(data.time);}};
@@ -460,7 +464,7 @@
  }
  function config(){
    const [width,height]=$('resolution').value.split('x').map(Number);
-   return {score_edits:window.ScoreEditor?.getState?.(),melody_highlight:window.ScoreMelodyHighlight?.getState?.(),width,height,fps:Number($('fps').value),aspect_ratio:$('aspectRatio').value,render_mode:$('renderMode').value,video_quality:$('videoQuality').value,video_bitrate:$('videoBitrate').value,fx_renderer:$('fxRenderer').value,gpu_effects:gpuEffects(),minimal_palette:minimalPalette(),download_name:$('downloadName').value,offset_sec:offset(),piano_offset_sec:pianoOffset(),zoom:zoom(),camera_points:readCameraPoints(),
+   return {score_edits:window.ScoreEditor?.getState?.(),melody_highlight:window.ScoreMelodyHighlight?.getState?.(),width,height,fps:Number($('fps').value),aspect_ratio:$('aspectRatio').value,render_mode:$('renderMode').value,video_quality:$('videoQuality').value,video_bitrate:$('videoBitrate').value,fx_renderer:$('fxRenderer').value,gpu_effects:gpuEffects(),minimal_palette:minimalPalette(),download_name:$('downloadName').value,offset_sec:offset(),piano_offset_sec:pianoOffset(),zoom:zoom(),camera_points:readCameraPoints(),camera_auto_impact:$('cameraAutoImpactV20531').checked,camera_melody_tracking:{target:$('cameraMelodyTargetV2054').value,algorithm:$('cameraMelodyAlgorithmV2054').value,voice:$('cameraMelodyVoiceV2054').value,strength:Number($('cameraMelodyStrengthV2054').value)},
       paper_color:$('paperColor').value,staff_color:$('staffColor').value,ink_color:$('inkColor').value,
       staff_colors:window.ScoreStaffColors?.getConfig?.()||{enabled:false,keyboard:false,colors:{}},
       glow_color:$('glowColor').value,cursor_color:$('cursorColor').value,cursor_visible:$('cursorVisible').checked,cursor_motion:$('cursorMotion').value,accent_color:$('accentColor').value,
@@ -484,6 +488,8 @@
  async function prepareExportStage(){
    window.ScoreEngravingPerfV16?.reset("export preparation");
    await window.ScoreMotionBit?.waitIdle();
+   window.ScoreImpactShakeV20531?.clear(stage?.viewport);
+   if(stage)stage._impactPreviewDisabled=true;
    const previewWidth=relativeNoteheadWidth();
    exportGeometry=true;resizePreview();
    let settings=config();
@@ -502,6 +508,7 @@
  }
  async function restorePreviewStage(){
    if(!exportGeometry)return;
+   if(stage)stage._impactPreviewDisabled=false;
    exportGeometry=false;resizePreview();
    await stage?.setSettings(previewConfig());
  }
@@ -515,6 +522,8 @@
  function restoreSettings(){try{
    const data=JSON.parse(localStorage.getItem(storeKey)||'{}');
    $('scoreSpacingPreset').value='original';
+     $('cameraAutoImpactV20531').checked=false;
+     $('cameraMelodyTargetV2054').value='all';$('cameraMelodyAlgorithmV2054').value='v2c';$('cameraMelodyVoiceV2054').value='';$('cameraMelodyStrengthV2054').value='35';
    if(!Object.keys(data).length)applyNewProjectDefaults();
    if(data.fxMode==='aurora'&&!data.lightColorMode){data.fxMode='bloom';data.lightColorMode='aurora';}
    for(const id of persistent){const node=$(id);if(data[id]===undefined)continue;if(node.type==='checkbox')node.checked=!!data[id];else node.value=data[id];}
@@ -583,6 +592,8 @@
        const meta=await response.json();await loadProject(meta);localStorage.setItem(lastProjectKey,meta.id);
      }
      $('scoreSpacingPreset').value='original';
+     $('cameraAutoImpactV20531').checked=false;
+     $('cameraMelodyTargetV2054').value='all';$('cameraMelodyAlgorithmV2054').value='v2c';$('cameraMelodyVoiceV2054').value='';$('cameraMelodyStrengthV2054').value='35';
      for(const id of persistent){
        const node=$(id),value=preset.settings[id];if(value===undefined)continue;
        if(node.type==='checkbox')node.checked=Boolean(value);else node.value=String(value);
@@ -606,6 +617,7 @@
    localStorage.setItem(videoPresetStoreKey,JSON.stringify(items));refreshVideoPresets();message('저장한 영상 설정을 삭제했습니다.');
  });
  function updateLabels(){
+   window.ScoreMelodyTrackingV2054?.syncUI();
    window.ScoreEngravingPresetsV15?.sync();
    for(const id of ['engravingStaffWidth', 'engravingStemWidth', 'engravingBeamWidth', 'engravingRoughness','engravingMaterialStrength','engravingLuminousStrength'])$(id+"Val").textContent=$(id).value+"%";
    $('engravingLuminousRadiusVal').textContent=$('engravingLuminousRadius').value;
@@ -650,6 +662,7 @@
    $('transitionTimeVal').textContent=`${$('transitionTime').value}초`;
    $('backgroundTrack').style.background=`linear-gradient(90deg,${$('sceneStartColor').value},${$('sceneEndColor').value})`;
    $('trailOptions').hidden=$('fxMode').value!=='trail';
+   cameraControls2052.sync();
    $('cameraPointTools').hidden=!pointCameraMode2051();
    window.ScoreWorkspaceUi?.syncCards();
  }
@@ -657,6 +670,7 @@
    window.ScoreEngravingPerfV16?.reset("resize/settings");
    const {width:w,height:h}=exportGeometry?config():previewConfig();
    const surround=$('previewSurround'),frame=$('stageFrame'),viewport=$('scoreViewport');
+   window.ScoreImpactShakeV20531?.clear(viewport);
    const avail=Math.max(140,surround.clientWidth-24);
    const desktop=window.matchMedia('(min-width:701px)').matches;
    const inFullscreen=document.fullscreenElement===$('playerDock');
@@ -1164,6 +1178,9 @@
    ++backgroundSerial;pendingBackgroundFile=null;
    window.ScoreVisualEditor?.setEditing(false);
    $('scoreEditOverlay').hidden=true;
+   window.ScoreImpactShakeV20531?.clear(previousStage?.viewport);
+   $('cameraAutoImpactV20531').checked=false;
+     $('cameraMelodyTargetV2054').value='all';$('cameraMelodyAlgorithmV2054').value='v2c';$('cameraMelodyVoiceV2054').value='';$('cameraMelodyStrengthV2054').value='35';
    project=meta;clearPhrase205();++paletteSerial;$('paletteResults').hidden=true;window.ScoreFxGroups?.setPaletteProject?.(meta.id);window.ScoreStaffColors?.setProject(meta);window.ScoreMelodyHighlight?.setProject?.(meta.id);
    if(meta.has_score!==false&&!meta.staff_groups?.length)await window.ScoreStaffColors?.recoverCatalog?.(meta);
    mp4MeasuredFps=0;experimentalOptIn=false;$('downloadName').value='';selectedCameraPoint='';cameraPointPicking=false;renderCameraPointList();refreshVideoPresets($('videoPresetSelect').value);pausePreview();if(liveSampler){await liveSampler.dispose();liveSampler=null;}
@@ -2004,6 +2021,54 @@
  window.ScoreMotionBit?.init({onChange:()=>schedulePortableAutosave()});
  window.ScoreEditor?.init({onChange:()=>schedulePortableAutosave(),pause:pausePreview});
  document.addEventListener('scorevideo:languagechange',()=>window.ScoreMelodyHighlight?.bindStage?.(stage));
+ // Adaptive Composition V206: explicit proposal / one settings commit / guarded undo.
+ {
+   const engine=window.ScoreAdaptiveCompositionV206;
+   const analyze=$('compositionAnalyze206'),apply=$('compositionApply206'),undo=$('compositionUndo206');
+   const panel=$('compositionProposal206'),summary=$('compositionSummary206'),status=$('compositionStatus206');
+   let draft=null,previous=null,busy=false,lastReport=null;
+   const t=(key,values)=>window.ScoreI18n.t(`composition206.${key}`,values);
+   const blocked=()=>!project||!stage?.follower||!previewPaused()||renderUiActive||offlineActive||!!webmRecorder||performanceBusy||exportGeometry||$('uploadButton').disabled;
+   const snapshot=()=>Object.fromEntries(engine.keys.map(k=>[k,$(k).value]));
+   const same=values=>Object.entries(values).every(([k,v])=>$(k).value===String(v)||Number($(k).value)===Number(v));
+   const setValues=values=>{for(const [k,v] of Object.entries(values))$(k).value=v;queueApply();};
+   const show=(key,values)=>{status.textContent=t(key,values);};
+   const clear=()=>{draft=null;panel.hidden=true;apply.disabled=true;};
+   const lock=value=>{busy=value;analyze.disabled=value;apply.disabled=value||!draft;undo.disabled=value;};
+   const current=d=>d&&d.project===project&&d.stage===stage&&d.aspect===$('aspectRatio').value;
+   const describe=p=>{const v=p.values;summary.textContent=t('summary',{aspect:p.aspect,zoom:Math.round(Number(v.zoom)*100),width:v.scoreAreaWidth,height:v.scoreAreaHeight,top:v.scoreMarginTop,bottom:v.scoreMarginBottom,anchor:v.scorePosX,keyboard:v.pianoVerticalOffset??t('unchanged')})+'\n'+t('caution');};
+   analyze.addEventListener('click',async()=>{
+     if(busy)return;clear();if(blocked()){show('unavailable');return;}
+     const target=project,targetStage=stage,rev=revision,aspect=$('aspectRatio').value;
+     lock(true);try{await applySerial;
+       if(blocked()||target!==project||targetStage!==stage||rev!==revision||aspect!==$('aspectRatio').value){show('stale');return;}
+       const result=engine.propose(engine.inspect(stage,aspect));lastReport=result;
+       if(result.status!=='ok'){show(result.reason||'geometry');return;}
+       draft={project,stage,aspect,revision,baseline:snapshot(),result};describe(result);panel.hidden=false;show('ready');
+     }catch(error){console.warn('Adaptive Composition:',error);show('geometry');}finally{lock(false);}
+   });
+   apply.addEventListener('click',async()=>{
+     if(busy)return;const d=draft;
+     if(blocked()||!current(d)||d.revision!==revision||!same(d.baseline)){clear();show('stale');return;}
+     lock(true);clear();const values=d.result.values,baseline=Object.fromEntries(Object.keys(values).map(k=>[k,d.baseline[k]]));
+     previous=null;undo.hidden=true;
+     try{
+       setValues(values);const rev=revision;await applySerial;
+       if(!current(d)||rev!==revision||!same(values)){show('stale');return;}
+       const verified=engine.verify(stage,d.result);
+       lastReport={...d.result,verified,status:verified?'applied':'restored'};
+       if(!verified){setValues(baseline);await applySerial;show('restored');return;}
+       previous={project,stage,aspect:d.aspect,baseline,values};undo.hidden=false;show('applied');
+     }catch(error){console.warn('Adaptive Composition apply:',error);if(current(d)&&same(values)){setValues(baseline);await applySerial;}show('restored');}
+     finally{lock(false);}
+   });
+   undo.addEventListener('click',async()=>{
+     if(busy)return;const d=previous;if(blocked()||!current(d)||!same(d.values)){previous=null;undo.hidden=true;show('stale');return;}
+     lock(true);clear();try{setValues(d.baseline);await applySerial;show('undone');}finally{previous=null;undo.hidden=true;lock(false);}
+   });
+   document.addEventListener('scorevideo:languagechange',()=>{if(draft)describe(draft.result);});
+   window.ScoreCompositionEditorV206={report:()=>lastReport?JSON.parse(JSON.stringify(lastReport)):null};
+ }
  // A narrow debug hook to verify preview/export settings parity in browser tests.
  window.__scoreVideoDebug={serializeProjectState,restoreProjectState,validateProjectState,config,sceneOptions,getStage:()=>stage,resizePreview,transport,seekTo,moveByMeasure,measureAxis,visualEditor:()=>window.ScoreVisualEditor};
 })();
