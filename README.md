@@ -46,6 +46,8 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 
 실연 음원 동기화는 원본 MIDI와 오디오를 수정하지 않고 시간 대응점을 저장한다. 자동 분석 뒤 파형 편집기에서 결과를 확인하고 적용하는 방식이다. Petaluma 스타일에 쓰는 글꼴 윤곽 데이터와 수정된 OSMD는 저장소에 함께 넣었다. 사용한 글꼴과 라이브러리의 고지는 각각 `static/PETALUMA-OFL.txt`, `static/vendor/opensheetmusicdisplay.min.js.LICENSE.txt`에 있다.
 
+악보 간격은 원본·조밀·여유 중에서 고른다. 조밀 모드에서는 한 줄에 더 많은 마디가 들어갈 수 있고, 여유 모드에서는 오선 간격도 넓어진다. 실제 결과는 악보 내용과 페이지 폭에 따라 달라진다. 조판에는 저장소에 포함한 OSMD 2.3.1을 사용한다. 템포 표시용 음악 기호의 윤곽 데이터는 Bravura Text·Petaluma Text에서 가져왔으며 라이선스 고지는 `static/music-glyph-bravura-OFL.txt`, `static/music-glyph-petaluma-OFL.txt`에 있다.
+
 ## 저장소 구성
 
 | 경로 | 내용 |
@@ -66,6 +68,8 @@ node tests/test_parallel_audio_pipeline.mjs
 .venv/bin/python tests/test_musicxml_repeat_state_browser_v11.py
 node tests/test_performance_sync_v1.cjs
 node tests/test_engraving_font_v11.cjs
+.venv/bin/python tests/test_layout_director_browser_v14.py
+node tests/test_layout_director_v14.cjs . --installed
 .venv/bin/python tests/validate_local_mp4_audio_browser.py
 ```
 

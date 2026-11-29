@@ -14,6 +14,19 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-11-30 — OSMD 조판과 악보 간격 조정
+
+악보 기호와 간격을 손보면서 OSMD 번들을 2.3.1로 올렸다. 새 버전의 SVG 구조에 맞춰 미리보기와 출력에서 쓰는 악보 처리 코드를 함께 고쳤다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/3865dd2).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| 악보 간격 | 원본·조밀·여유 프리셋을 추가했다. OSMD 조판 전에 음표와 오선 간격 규칙을 적용하고, 다시 원본으로 고르면 기본값으로 돌아간다. 선택값은 프로젝트에 저장하며 기존 프로젝트는 원본 간격으로 연다. `schema_version`은 1 그대로다. | [간격 규칙](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/static/layout-director-v14.js), [브라우저 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/tests/test_layout_director_browser_v14.py) |
+| 기호와 빔 | 템포 표시에 쓰는 음표 기호를 Bravura Text·Petaluma Text 윤곽으로 그린다. MusicXML의 빔·기둥 방향과 페달·슬러·타이·옥타브 기호가 조판 결과에 남았는지 살펴볼 수 있는 진단 코드를 넣었다. 진단 결과는 시각적 정확성의 최종 판정으로 쓰지 않는다. | [템포 기호](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/static/music-glyph-v11.js), [빔 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/static/beam-fidelity-v12.js), [기호 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/static/notation-fidelity-v13.js) |
+| OSMD·SVG 호환 | 번들 OSMD를 2.3.1로 바꾸고 병합된 SVG에서 음표 머리·기둥·빔·오선이 `path` 자체에 표시되는 경우를 처리했다. 악보 편집, 선 스타일, 정적 악보 출력에도 같은 구조 대응을 넣었다. 이전 버전의 Petaluma 글꼴 연결은 새 번들에 다시 적용했다. | [조판 연결](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/static/score-core.js), [출력 악보](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/static/offline/score-static-heads.js), [SVG 비교 도구](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/tools/osmd-svg-v15/lab.js) |
+| 성능 확인 도구 | 미리보기 진행 간격, 음표 머리 수, 출력 인코더 기록과 복귀 상태를 필요할 때만 수집하는 진단 스크립트를 추가했다. MP4 파일의 코덱·길이·프레임 수를 확인하는 로컬 도구도 넣었다. | [안정성 진단](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/static/osmd-stability-v16.js), [MP4 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/3865dd2/scripts/verify_mp4_stability_v16.py) |
+
+확인한 것: Chromium에서 8마디 합성 악보의 간격 세 가지를 페이지·싱글라인 모드로 비교했다. 원본 설정의 위치와 음표 80개가 유지됐고, 조밀/여유 간격도 적용됐다. SVG 병합 비교에서는 음표 88개의 모델 연결과 위치가 같았고 노드 수가 약 27–28% 줄었다. 다만 기존 하위 `path` 선택자는 새 구조에서 달라져 비교 도구가 호환성 경고를 냈다. 변경한 선택자와 악보 편집·출력 경로를 검사했고, 프로젝트 상태 왕복, 기존 렌더링 회귀 검사 13개(1개 건너뜀), JavaScript·Python 구문 검사, 세 언어 번역 키 및 정적 빌드가 통과했다. 실제 곡의 전곡 MP4 시각 비교는 이번에 하지 않았다.
+
 ## 2026-11-29 — 반복 악보 상태, 실연 음원 동기화, 조판 스타일
 
 반복 구간을 다시 연주할 때 악보의 기호 상태가 앞 구간에서 넘어오는 문제를 이어서 고쳤다. 직접 녹음한 연주 음원은 MIDI와 시간축을 맞추고, 악보 디자인은 선과 재질까지 조절할 수 있게 했다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/3d91c3b).
