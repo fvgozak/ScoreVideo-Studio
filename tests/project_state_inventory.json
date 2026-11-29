@@ -1,5 +1,5 @@
 {
-  "count": 178,
+  "count": 179,
   "ids": [
     "aspectRatio",
     "customAspectHeight",
@@ -16,6 +16,7 @@
     "cursorVisible",
     "drawScore",
     "layoutMode",
+    "scoreSpacingPreset",
     "notationStyle",
     "scoreAreaHeight",
     "scoreAreaWidth",
@@ -358,6 +359,7 @@
     "engravingMaterial": "string",
     "engravingMaterialStrength": "string",
     "engravingLuminousStrength": "string",
-    "engravingLuminousRadius": "string"
+    "engravingLuminousRadius": "string",
+    "scoreSpacingPreset": "string"
   }
 }

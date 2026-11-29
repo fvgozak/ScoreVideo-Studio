@@ -1,6 +1,11 @@
 {
   "locale": "en",
   "messages": {
+    "layout.spacing": "Score spacing",
+    "layout.spacingOriginal": "Original · default engraving",
+    "layout.spacingCompact": "Compact · tighter spacing",
+    "layout.spacingSpacious": "Spacious · wider spacing",
+    "layout.spacingHelp": "Adjust note and staff spacing. Actual spacing depends on collision avoidance and layout.",
     "palette.backgroundAndColors": "Background & colors",
     "palette.videoBackground": "Video background image",
     "palette.designColors": "Score design colors",

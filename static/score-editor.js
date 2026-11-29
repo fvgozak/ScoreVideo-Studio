@@ -107,7 +107,7 @@
    }
    const counts=new Map(),nodeCounts=new Map();for(const c of candidates){counts.set(c.id,(counts.get(c.id)||0)+1);for(const el of c.els)nodeCounts.set(el,(nodeCounts.get(el)||0)+1);}
    for(const c of candidates){if(counts.get(c.id)!==1||c.els.some(el=>!el||!container.contains(el)||claimed.has(el)||nodeCounts.get(el)!==1))continue;
-     const paths=c.els.map(el=>{const nodes=el.querySelectorAll('path');if(nodes.length!==1||nodes[0].hasAttribute('transform'))return null;const path=nodes[0],commands=pathData(path,c.kind==='slur'?'MCLCLZ':c.kind==='tie'?'MQQZ':'ML');return commands?{path,commands,original:path.getAttribute('d')}:null;});if(paths.some(p=>!p))continue;
+     const paths=c.els.map(el=>{const nodes=el.matches('path')?[el]:el.querySelectorAll('path');if(nodes.length!==1||nodes[0].hasAttribute('transform'))return null;const path=nodes[0],commands=pathData(path,c.kind==='slur'?'MCLCLZ':c.kind==='tie'?'MQQZ':'ML');return commands?{path,commands,original:path.getAttribute('d')}:null;});if(paths.some(p=>!p))continue;
      if(c.kind==='wedge'){const [a,b]=c.els;if(a.parentNode!==b.parentNode||a.nextElementSibling!==b||a.hasAttribute('transform')||b.hasAttribute('transform')||paths[0].commands.some((p,i)=>Math.abs(p.v[0]-paths[1].commands[i].v[0])>.01))continue;}
      else if(Math.abs(paths[0].commands[0].v[0]-paths[0].commands[1].v.at(-2))<.01)continue;
      let el=c.els[0];if(c.kind==='wedge'){const g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','score-editor-wedge');el.parentNode.insertBefore(g,el);for(const n of c.els)g.appendChild(n);el=g;}
@@ -135,7 +135,7 @@
    for(const t of container.querySelectorAll('svg text')){
      // Music glyphs, numeric structural markings and metadata already handled
      // by the dedicated recognizers must not become generic text targets.
-     if(t.closest('defs,clipPath,mask,pattern,symbol,foreignObject,.measure-number,.vf-stavenote,.vf-tabnote,.vf-clef,.vf-timesignature,.vf-keysignature,.vf-tuplet,.score-editor-pedal'))continue;
+     if(t.closest('defs,clipPath,mask,pattern,symbol,foreignObject,.measure-number,.osmd-measure-number,.vf-stavenote,.vf-tabnote,.vf-clef,.vf-timesignature,.vf-keysignature,.vf-tuplet,.score-editor-pedal'))continue;
      let covered=false;for(let n=t;n&&n!==container;n=n.parentElement)if(claimed.has(n)){covered=true;break;}if(covered)continue;
      const tempo=t.closest('g.vf-stavetempo'),label=clean(t.textContent);if(!label)continue;
      const font=(t.getAttribute('font-family')||getComputedStyle(t).fontFamily||'');
@@ -214,10 +214,10 @@
      }
    }
    collectCurves(container,staffLines,sourceMeasures,groups,claimed,osmd);
-   for(const el of container.querySelectorAll('svg g.vf-stavetempo,svg g.vf-text:not(.measure-number)')){
+   for(const el of container.querySelectorAll('svg g.vf-stavetempo,svg g.vf-text:not(.measure-number):not(.osmd-measure-number)')){
      if(claimed.has(el)||known.has(el))continue;
      // Legacy fallback for unique labels; on real OSMD avoid page titles / instrument labels.
-     if(osmd&&!el.closest('.staffline'))continue;
+     if(osmd&&!el.closest('.staffline,.osmd-staffline'))continue;
      const texts=[...el.querySelectorAll('text')];if(texts.length!==1)continue;const label=clean(texts[0].textContent);if(!label)continue;
      const tempo=el.classList.contains('vf-stavetempo');const key=tempo?label.replace(/^=\s*/,''):label;
      const candidates=spec.filter(s=>s.label===key&&(tempo?s.kind==='tempo':s.kind!=='tempo'));

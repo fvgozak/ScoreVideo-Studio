@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),path=require('node:path');
+const root=path.resolve(process.argv[2]||'.');
+const api=require(path.join(root,'static/music-glyph-v11.js'));
+const glyphs=x=>api.tokenize(x).filter(p=>p.glyph).map(p=>p.glyph);
+assert.deepEqual(glyphs('Andante fluido (♩· = 68)'),['quarter','dot']);
+assert.deepEqual(glyphs('𝅘𝅥𝅭𝅭 = 60'),['quarter','dot','dot']);
+assert.deepEqual(glyphs('\ue1d5\ue1e7 = 68'),['quarter','dot']);
+assert.deepEqual(glyphs('𝅝 𝅗𝅥 𝅘𝅥 𝅘𝅥𝅮 𝅘𝅥𝅯 𝅘𝅥𝅰 𝅘𝅥𝅱 𝅘𝅥𝅲 = 60'),['whole','half','quarter','eighth','16th','32nd','64th','128th']);
+assert.deepEqual(api.tokenize('A·B = 6'),[{text:'A·B = 6'}]);
+assert.deepEqual(glyphs('□□ = 68'),[]);
+assert.equal(api.familyFor({effects:{musicFont:'Petaluma'}}),'petaluma');
+assert.equal(api.familyFor({effects:{}}),'bravura');
+let calls=0;const follower={container:{querySelectorAll:()=>[]},osmd:{render(x){calls++;return x+1;}}};api.attach(follower);const fn=follower.osmd.render;api.attach(follower);assert.equal(fn,follower.osmd.render);assert.equal(fn.call(follower.osmd,5),6);assert.equal(calls,1);
+console.log('PASS: tempo glyph tokenization, no literal tofu substitution, family and render wrapper');

@@ -20,7 +20,13 @@ const app=fs.readFileSync('static/app.js','utf8');
 const css=fs.readFileSync('static/stage.css','utf8');
 const render=fs.readFileSync('static/render.html','utf8');
 assert(index.indexOf('id="notationStyle"')>index.indexOf('data-editor-panel="score"'));
-assert(index.indexOf('id="notationStyle"')<index.indexOf('data-editor-panel="design"'));
+const panelMarkers=[...index.matchAll(/data-editor-panel="([^"]+)"/g)];
+const scorePanelIndex=panelMarkers.findIndex(m=>m[1]==='score');
+const notationStylePos=index.indexOf('id="notationStyle"');
+const nextPanel=scorePanelIndex>=0?panelMarkers[scorePanelIndex+1]:null;
+assert(scorePanelIndex>=0 && notationStylePos>panelMarkers[scorePanelIndex].index &&
+  (!nextPanel || notationStylePos<nextPanel.index),
+  'notationStyle must remain inside the score editor panel');
 for(const style of ['classic','modern','jazz','manuscript']){
   assert(index.includes(`value="${style}"`));
   if(style!=='classic')assert(css.includes(`[data-notation-style="${style}"]`));

@@ -33,6 +33,7 @@ static/*.bak*
 /README.txt
 /scripts/patches/
 /scripts/light_bounce_*_payload/
+/scripts/compact_svg_v151_payload/
 /scripts/install_*
 /scripts/fix_*
 /scripts/repair_*
@@ -45,6 +46,8 @@ static/*.bak*
 /tests/fixtures/
 /tests/validate_*.py
 /tests/test_engraving_presets_installer_v15.py
+/tests/test_*_installer_*.py
+/tests/test_osmd_fit_v*.py
 !/tests/validate_local_mp4_audio_browser.py
 /tests/test_background_media_*.mjs
 /tests/test_staff_dynamic_v6.mjs
@@ -54,3 +57,8 @@ static/*.bak*
 /docs/README.md
 /docs/EFFECTS_SCORE_STAFF_COLORS.md
 /docs/STAFF_COLOR_RESTORE.md
+/OSMD_SELECTOR_AUDIT.txt
+/osmd-fit-audit.txt
+/osmd-svg-v15-selectors.txt
+/scripts/audit_osmd_fit_v1.py
+/scripts/audit_svg_optimization_v15.py

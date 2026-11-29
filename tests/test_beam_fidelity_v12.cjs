@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),path=require('node:path');
+const root=path.resolve(process.argv[2]||'.');const api=require(path.join(root,'static/beam-fidelity-v12.js'));
+const rules={AutoBeamNotes:true,SetWantedStemDirectionByXml:false,FlatBeams:true};
+const o={EngravingRules:rules};assert.deepEqual(api.configure(o).unsupported,[]);assert.deepEqual(rules,{AutoBeamNotes:false,SetWantedStemDirectionByXml:true,FlatBeams:false});
+assert.equal(api.audit(o).status,'no-graphical-measures');
+const en={Up:0,Down:1};const beam={Notes:[]};const rb={notes:[],slope:.1,postFormatted:true};
+const note=(d,actual)=>{const n={StemDirectionXml:d,NoteBeam:beam,isRest:()=>false};const vf={getStemDirection:()=>actual,beam:rb,hasStem:()=>true};beam.Notes.push(n);rb.notes.push(vf);return {notes:[{sourceNote:n}],vfStaveNote:vf,parentVoiceEntry:{}};};
+const a=note(0,1),b=note(1,-1);o.GraphicSheet={MeasureList:[[{staffEntries:[{graphicalVoiceEntries:[a]}]},{staffEntries:[{graphicalVoiceEntries:[b]}]}]]};
+let r=api.audit(o,en);assert.equal(r.counts.matchedStems,2);assert.equal(r.counts.crossStaffBeams,1);assert.equal(r.counts.matchedBeams,1);assert.equal(r.counts.slopesAvailable,1);
+b.vfStaveNote.getStemDirection=()=>1;r=api.audit(o,en);assert.equal(r.counts.mismatchedStems,1);
+b.vfStaveNote.beam=null;r=api.audit(o,en);assert.equal(r.counts.unverifiedBeams,1);assert.equal(r.counts.matchedBeams,0);
+assert.equal(api.audit(o,null).status,'partial-stem-enum-unavailable');
+console.log('PASS: explicit beam policy, stem mismatch, cross-staff classification, missing beam, slope, missing enum');

@@ -30,7 +30,7 @@
      $(inputIds[i]).value='';$(labelIds[i]).textContent=fileInputHints[i];
    }
  }
- const persistent=['fxRenderer','gpuPreset','gpuClassicOn','gpuClassicStrength','gpuBloomOn','gpuBloomStrength','gpuOutlineOn','gpuOutlineStrength','gpuStardustOn','gpuStardustStrength','pedalResonance','sustainAfterglow','minimalMode','minimalPaletteMode','minimalNoteColor','minimalWhiteColor','minimalBlackColor','minimalPedalColor','paperColor','staffColor','inkColor','accentColor','glowColor','cursorColor','cursorVisible','cursorMotion','themeColor','paletteTheme','inverted','glitter','sparkle','velocityReactive','noteMotion','motionStrength','drawScore','scoreVisible','pianoEnabled','pianoCamera','pianoVerticalOffset','pianoKeyStyle','pianoWhiteKeyColor','pianoBlackKeyColor','scoreImpactEnabled','scoreImpactStrength','pianoLight','pianoLightStrength','layoutMode','notationStyle','engravingStaffWidth','engravingStemWidth','engravingBeamWidth','engravingRoughness','engravingMaterial','engravingMaterialStrength','engravingLuminousStrength','engravingLuminousRadius','scorePosX','scorePosY','zoom','aspectRatio','outputQuality','resolution','fps','backgroundOpacity','backgroundFit','backgroundPosX','backgroundPosY',
+ const persistent=['fxRenderer','gpuPreset','gpuClassicOn','gpuClassicStrength','gpuBloomOn','gpuBloomStrength','gpuOutlineOn','gpuOutlineStrength','gpuStardustOn','gpuStardustStrength','pedalResonance','sustainAfterglow','minimalMode','minimalPaletteMode','minimalNoteColor','minimalWhiteColor','minimalBlackColor','minimalPedalColor','paperColor','staffColor','inkColor','accentColor','glowColor','cursorColor','cursorVisible','cursorMotion','themeColor','paletteTheme','inverted','glitter','sparkle','velocityReactive','noteMotion','motionStrength','drawScore','scoreVisible','pianoEnabled','pianoCamera','pianoVerticalOffset','pianoKeyStyle','pianoWhiteKeyColor','pianoBlackKeyColor','scoreImpactEnabled','scoreImpactStrength','pianoLight','pianoLightStrength','layoutMode','scoreSpacingPreset','notationStyle','engravingStaffWidth','engravingStemWidth','engravingBeamWidth','engravingRoughness','engravingMaterial','engravingMaterialStrength','engravingLuminousStrength','engravingLuminousRadius','scorePosX','scorePosY','zoom','aspectRatio','outputQuality','resolution','fps','backgroundOpacity','backgroundFit','backgroundPosX','backgroundPosY',
  'scoreAreaX','scoreAreaWidth','scoreAreaHeight','scoreCropTop','scoreMarginTop','scoreMarginBottom','scorePanelColor','scorePanelOpacity','renderMode','videoQuality','videoBitrate','sceneTemplate','cameraMode','fxMode','fxStrength','lightColorMode','velocityScale','auroraPreset','auroraLow','auroraHigh','titleText','titleFont','titleGap','artistText','creditText','showText','animateBackground','sceneStartColor','sceneEndColor','sceneStartGlow','sceneEndGlow','transitionTime','trailUpperColor','trailLowerColor','trailLength','trailBrightness','trailThickness','trailDuration','customAspectWidth','customAspectHeight',
  'scoreParticlesOn','scoreParticleStyle','scoreParticleCount','scoreParticleSize','scoreParticleSpeed','scoreParticleLife','scoreParticleBrightness',
  'scoreFxPreset','scoreColorPreset','keyboardFxPreset','keyboardColorPreset','keyboardColorLow','keyboardColorHigh','keyboardVelocityColor','keyboardPaletteLink','keyboardVelocityScale','keyboardGlowSize','keyboardParticleDensity','keyboardParticleSize','keyboardParticleLife','keyboardCurlStrength','keyboardDensityFastWeight','keyboardBloomStrength','keyboardBloomRadius','keyboardVelocityContrast',
@@ -47,7 +47,7 @@
  // single-line stage DOM (not the transient blob: image URL).
  const NEW_PROJECT_DEFAULTS=Object.freeze({
    engravingStaffWidth:'100',engravingStemWidth:'100',engravingBeamWidth:'100',engravingRoughness:'0',engravingMaterial:'none',engravingMaterialStrength:'65',engravingLuminousStrength:'0',engravingLuminousRadius:'3',
-   layoutMode:'singleline',aspectRatio:'16:9',outputQuality:'1080',
+   layoutMode:'singleline',scoreSpacingPreset:'original',aspectRatio:'16:9',outputQuality:'1080',
    scoreAreaX:'50',scoreAreaWidth:'100',scoreAreaHeight:'50',
    scoreMarginTop:'4',scoreMarginBottom:'9',scoreCropTop:'0',
    scorePanelColor:'#141a23',scorePanelOpacity:'55',
@@ -131,6 +131,7 @@
    window.ScoreEditor?.restore(state.extensions?.score_editor);
    try{
      activeProjectState=structuredClone(state);
+     $('scoreSpacingPreset').value='original';
      for(const [id,value] of Object.entries({'engravingStaffWidth': '100', 'engravingStemWidth': '100', 'engravingBeamWidth': '100', 'engravingRoughness': '0','engravingMaterial':'none','engravingMaterialStrength':'65','engravingLuminousStrength':'0','engravingLuminousRadius':'3'}))if(state.settings.controls[id]===undefined&&$(id))$(id).value=value;
      for(const [id,value] of Object.entries(state.settings.controls||{})){
        if(!persistent.includes(id))continue;
@@ -437,7 +438,7 @@
       velocity_reactive:$('velocityReactive').checked,note_motion:$('noteMotion').checked,motion_strength:Number($('motionStrength').value),
       score_visible:$('scoreVisible').checked,piano_enabled:$('pianoEnabled').checked,piano_camera:$('pianoCamera').checked,
       piano_vertical_offset_pct:Number($('pianoVerticalOffset').value),piano_key_style:$('pianoKeyStyle').value,piano_white_key_color:$('pianoWhiteKeyColor').value,piano_black_key_color:$('pianoBlackKeyColor').value,piano_light:$('pianoLight').checked,piano_light_strength:Number($('pianoLightStrength').value),
-      layout_mode:$('layoutMode').value,scroll_mode:$('layoutMode').value==='singleline'?'horizontal':'vertical',score_position_x:Number($('scorePosX').value),score_position_y:Number($('scorePosY').value),score_area_x:Number($('scoreAreaX').value),score_area_width:Number($('scoreAreaWidth').value),score_area_height:Number($('scoreAreaHeight').value),score_crop_top:Number($('scoreCropTop').value),score_margin_top:Number($('scoreMarginTop').value),score_margin_bottom:Number($('scoreMarginBottom').value),score_panel_color:$('scorePanelColor').value,score_panel_opacity:Number($('scorePanelOpacity').value)/100,scene:sceneOptions()};
+      layout_mode:$('layoutMode').value,score_spacing_preset:window.ScoreLayoutDirectorV14.normalize($('scoreSpacingPreset').value),scroll_mode:$('layoutMode').value==='singleline'?'horizontal':'vertical',score_position_x:Number($('scorePosX').value),score_position_y:Number($('scorePosY').value),score_area_x:Number($('scoreAreaX').value),score_area_width:Number($('scoreAreaWidth').value),score_area_height:Number($('scoreAreaHeight').value),score_crop_top:Number($('scoreCropTop').value),score_margin_top:Number($('scoreMarginTop').value),score_margin_bottom:Number($('scoreMarginBottom').value),score_panel_color:$('scorePanelColor').value,score_panel_opacity:Number($('scorePanelOpacity').value)/100,scene:sceneOptions()};
  }
  function previewConfig(){
    // SCOREMOTION_RESOLUTION_INDEPENDENT_ZOOM_V1: output quality is not engraving zoom.
@@ -482,6 +483,7 @@
  }
  function restoreSettings(){try{
    const data=JSON.parse(localStorage.getItem(storeKey)||'{}');
+   $('scoreSpacingPreset').value='original';
    if(!Object.keys(data).length)applyNewProjectDefaults();
    if(data.fxMode==='aurora'&&!data.lightColorMode){data.fxMode='bloom';data.lightColorMode='aurora';}
    for(const id of persistent){const node=$(id);if(data[id]===undefined)continue;if(node.type==='checkbox')node.checked=!!data[id];else node.value=data[id];}
@@ -549,6 +551,7 @@
        if(!response.ok)throw Error('저장된 곡을 찾지 못했습니다.');
        const meta=await response.json();await loadProject(meta);localStorage.setItem(lastProjectKey,meta.id);
      }
+     $('scoreSpacingPreset').value='original';
      for(const id of persistent){
        const node=$(id),value=preset.settings[id];if(value===undefined)continue;
        if(node.type==='checkbox')node.checked=Boolean(value);else node.value=String(value);

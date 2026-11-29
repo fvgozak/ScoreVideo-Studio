@@ -1,6 +1,11 @@
 {
   "locale": "ko",
   "messages": {
+    "layout.spacing": "악보 간격",
+    "layout.spacingOriginal": "원본 · 기본 조판",
+    "layout.spacingCompact": "조밀 · 더 좁은 간격",
+    "layout.spacingSpacious": "여유 · 더 넓은 간격",
+    "layout.spacingHelp": "음표 및 오선 간격을 조정합니다. 실제 간격은 충돌 방지와 레이아웃에 따라 달라집니다.",
     "palette.backgroundAndColors": "배경 및 색상",
     "palette.videoBackground": "영상 배경 이미지",
     "palette.designColors": "악보 디자인 색상",

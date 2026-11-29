@@ -51,6 +51,7 @@
      staffColors:s.staff_colors&&typeof s.staff_colors==='object'?s.staff_colors:{enabled:false,keyboard:false,colors:{}},
      velocityReactive:s.velocity_reactive!==false,noteMotion:s.note_motion!==false,
      motionStrength:clamp(number(s.motion_strength,1),0,2),
+     scoreSpacingPreset:root.ScoreLayoutDirectorV14?.normalize(s.score_spacing_preset)||'original',
      scorePositionX:clamp(number(s.score_position_x,38),0,100),scorePositionY:clamp(number(s.score_position_y,0),0,100),
    };
    effect.minimalPalette=root.ScoreStudio.minimalPalette(s.minimal_palette,{
@@ -377,6 +378,7 @@
        prev.width!==next.width||prev.height!==next.height||
        prev.effects.staff!==next.effects.staff||prev.effects.ink!==next.effects.ink||
        prev.effects.inverted!==next.effects.inverted||prev.layoutMode!==next.layoutMode||
+       prev.effects.scoreSpacingPreset!==next.effects.scoreSpacingPreset||
        prev.effects.scorePositionX!==next.effects.scorePositionX||
        prev.effects.scorePositionY!==next.effects.scorePositionY||
        Stage.scoreGeometry(prev).height!==Stage.scoreGeometry(next).height;

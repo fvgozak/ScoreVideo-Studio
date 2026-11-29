@@ -4,7 +4,7 @@
 /* Individual translate/scale properties compose with VexFlow's SVG transforms. */
 .score-note-moving {transform-box:fill-box;transform-origin:center center;}
 .score-glowing { filter:drop-shadow(0 0 var(--score-glow-blur, 3px) var(--score-note-active)); }
-.score-glowing path, .score-glowing ellipse, .score-glowing circle,
+.score-glowing path, path.score-glowing, .score-glowing ellipse, .score-glowing circle,
 .score-glowing use { fill:var(--score-note-active) !important; stroke:var(--score-note-active) !important; }
 .note-star,.ambient-star{position:absolute;width:5px;height:5px;background:var(--score-accent);border-radius:1px;box-shadow:0 0 6px 1px var(--score-accent);pointer-events:none;}
 .note-star:before,.ambient-star:before{content:"";position:absolute;left:2px;top:-4px;width:1px;height:13px;background:var(--score-accent);}

@@ -1,8 +1,8 @@
 /* Offline if vendor file is present; otherwise fetch a pinned upstream build on first use. */
 (function () {
   const urls = [
-    '/static/vendor/opensheetmusicdisplay.min.js?engravingFontV11',
-    ...(!window.SCOREMOTION_LOCAL_ONLY?['https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@2.2.1/build/opensheetmusicdisplay.min.js']:[])
+    '/static/vendor/opensheetmusicdisplay.min.js?v=osmd231fit1&engravingFontV11&compactSVG151=1',
+    ...(!window.SCOREMOTION_LOCAL_ONLY?['https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@2.3.1/build/opensheetmusicdisplay.min.js']:[])
   ];
   let loading;
   window.loadOSMD = function() {

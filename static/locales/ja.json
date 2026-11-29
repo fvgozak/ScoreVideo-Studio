@@ -1,6 +1,11 @@
 {
   "locale": "ja",
   "messages": {
+    "layout.spacing": "楽譜の間隔",
+    "layout.spacingOriginal": "原本・標準浄書",
+    "layout.spacingCompact": "コンパクト・狭い間隔",
+    "layout.spacingSpacious": "ゆったり・広い間隔",
+    "layout.spacingHelp": "音符と譜表の間隔を調整します。実際の間隔は衝突回避とレイアウトにより異なります。",
     "palette.backgroundAndColors": "背景とカラー",
     "palette.videoBackground": "動画の背景画像",
     "palette.designColors": "楽譜デザインの色",

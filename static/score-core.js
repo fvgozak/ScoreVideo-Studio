@@ -298,7 +298,8 @@
       if(el.closest?.('defs,clipPath,mask,marker,pattern,symbol,filter'))return false;
       if(el.closest?.('.vf-ledgers,.vf-stem,.vf-beam,.vf-curve,.vf-slur,.vf-tie,.vf-tuplet'))return false;
       const parent=el.parentElement;
-      if(!parent?.classList?.contains('vf-measure'))return false;
+      // SCOREMOTION_OSMD_FIT_V1: 2.3.x staff strokes live in vf-stave.
+      if(!parent?.classList?.contains('vf-measure')&&!parent?.classList?.contains('vf-stave'))return false;
       if(el.hasAttribute?.('data-engraving-staff'))return true;
       // A staff line is a near-zero-height stroke contained directly in a
       // VexFlow measure (under the staffline group). Slurs/ledger lines are
@@ -596,7 +597,21 @@
         defaultColorLabel:c.ink, defaultColorTitle:c.ink,
         cursorsOptions:[{type:1,color:c.cursor,alpha:.3,follow:false}],
       });
-      await this.osmd.load(url);
+      {
+        // SCOREMOTION_BEAM_FIDELITY_V12
+        window.ScoreBeamFidelityV12.configure(this.osmd);
+        // SCOREMOTION_NOTATION_FIDELITY_V13
+        window.ScoreNotationFidelityV13.configure(this.osmd);
+        await this.osmd.load(url);
+        // SCOREMOTION_LAYOUT_DIRECTOR_V14
+        window.ScoreLayoutDirectorV14.configure(this.osmd,this.effects.scoreSpacingPreset);
+        window.ScoreNotationFidelityV13.attach(this, url);
+        // SCOREMOTION_MUSIC_GLYPH_V11
+        window.ScoreMusicGlyphV11.attach(this);
+        // SCOREMOTION_OSMD_FIT_V151: native compact SVG; both structures supported.
+        if(!this.osmd.EngravingRules || !('SVGMergeSingleChildGroups' in this.osmd.EngravingRules))throw Error('OSMD 2.3.1 compatibility rule missing');
+        this.osmd.EngravingRules.SVGMergeSingleChildGroups=true;
+      }
       if(this.scrollMode==='horizontal')ScoreFollower.singleLineRules(this.osmd.EngravingRules);
       this.osmd.zoom=this.zoom;
       if(this.osmd.EngravingRules)this.osmd.EngravingRules.StaffLineColor=c.staff;

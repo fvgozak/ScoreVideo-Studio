@@ -24,7 +24,7 @@ const context={
  localStorage:{setItem:(k,v)=>data[k]=v,getItem:k=>data[k]},
 };
 vm.createContext(context);vm.runInContext(functions.join('\n'),context);
-const snap=context.serializeProjectState();assert.equal(Object.keys(snap.settings.controls).length,178);
+const snap=context.serializeProjectState();assert.equal(Object.keys(snap.settings.controls).length,179);
 assert.equal(snap.settings.controls.scoreParticlesOn,true);
 assert.equal(snap.settings.staff_colors.colors['P99:1'],'#abc123');
 assert.equal(snap.timeline.synchronization.manual_offsets.piano_offset_sec,-.12);
@@ -41,4 +41,4 @@ assert.equal(JSON.parse(data[context.cameraPointStoreKey()])[0].zoom,1.45);
 // Preserve orphaned colors when a subsequent save observes only the new catalog.
 context.window.ScoreStaffColors.getConfig=()=>({enabled:true,keyboard:true,colors:{'P1:1':'#345678'}});
 const next=context.serializeProjectState();assert.equal(next.settings.staff_colors.colors['P99:1'],'#abc123');assert.equal(next.settings.staff_colors.colors['P1:1'],'#345678');
-console.log('PASS project state: all 178 UI values + specials round-trip, no orphaned staff color loss, camera, offsets, export name');
+console.log('PASS project state: all 179 UI values + specials round-trip, no orphaned staff color loss, camera, offsets, export name');

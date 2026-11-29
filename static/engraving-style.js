@@ -52,7 +52,7 @@
   for(const path of container.querySelectorAll('svg path')){
    if(path.hasAttribute('data-engraving-sketch')||path.closest('defs,clipPath,mask,marker,pattern,symbol,filter'))continue;
    const group=path.parentElement;
-   const directMeasure=group?.classList.contains('vf-measure');
+   const directMeasure=(group?.classList.contains('vf-measure')||group?.classList.contains('vf-stave'))&&!path.closest('.vf-ledgers,.vf-stem,.vf-beam');
    const isStroke=path.getAttribute('fill')==='none'&&path.getAttribute('stroke')&&path.getAttribute('stroke')!=='none';
    const d=path.getAttribute('d')||'';
    if(isStroke&&(directMeasure||path.closest('.vf-ledgers,.vf-stem'))){
@@ -119,7 +119,7 @@
    }
    if(path.getAttribute('fill')!=='none'||!path.getAttribute('stroke')||path.getAttribute('stroke')==='none')continue;
    const m=simple.exec(d),isStem=!!path.closest('.vf-stem');
-   const staff=path.hasAttribute('data-engraving-staff')||!!(m&&path.parentElement?.classList.contains('vf-measure')&&Math.abs(Number(m[3])-Number(m[1]))>=6&&Math.abs(Number(m[4])-Number(m[2]))<.01);
+   const staff=path.hasAttribute('data-engraving-staff')||!!(m&&(path.parentElement?.classList.contains('vf-measure')||path.parentElement?.classList.contains('vf-stave'))&&!path.closest('.vf-ledgers,.vf-stem,.vf-beam')&&Math.abs(Number(m[3])-Number(m[1]))>=6&&Math.abs(Number(m[4])-Number(m[2]))<.01);
    const kind=isStem?'stem':staff?'staff':null;if(!kind||(p[kind]===100&&!p.rough))continue;
    // For an existing sketch use its original endpoints and preserve the preset
    // contribution when adding waviness. Do not alter noteheads or text.

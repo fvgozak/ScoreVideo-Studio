@@ -53,7 +53,7 @@ export async function createStaticScoreHeads(stage,canvas){
     const scale=motionEl.style.getPropertyValue('scale');
     motionEl.style.removeProperty('translate');motionEl.style.removeProperty('scale');
     try{
-      for(const path of head.querySelectorAll('path[d]')){
+      for(const path of head.matches('path[d]')?[head]:head.querySelectorAll('path[d]')){
         const matrix=path.getScreenCTM();if(!matrix)continue;
         brush.save();brush.globalCompositeOperation='destination-out';
         brush.setTransform(matrix.a*sx,matrix.b*sy,matrix.c*sx,matrix.d*sy,
