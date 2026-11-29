@@ -1,7 +1,7 @@
 /* Offline if vendor file is present; otherwise fetch a pinned upstream build on first use. */
 (function () {
   const urls = [
-    '/static/vendor/opensheetmusicdisplay.min.js',
+    '/static/vendor/opensheetmusicdisplay.min.js?engravingFontV11',
     ...(!window.SCOREMOTION_LOCAL_ONLY?['https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@2.2.1/build/opensheetmusicdisplay.min.js']:[])
   ];
   let loading;

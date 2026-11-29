@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';import path from 'node:path';import {pathToFileURL} from 'node:url';
+const root=path.resolve(process.argv[2]||'.');
+await import(pathToFileURL(path.join(root,'static/performance-sync.js')));
+await import(pathToFileURL(path.join(root,'static/project-archive.js')));
+await import(pathToFileURL(path.join(root,'static/project-io.js')));
+const P=globalThis.ScorePerformanceSync,Z=globalThis.ScoreProjectIO;
+const midi=await fs.readFile(path.join(root,'examples/small_morning.mid')),wav=await fs.readFile(path.join(root,'examples/small_morning.wav'));
+await import(pathToFileURL(path.join(root,'static/performance-pitch.js')));
+await import(pathToFileURL(path.join(root,'static/performance-score-informed.js')));
+const S=globalThis.ScorePerformanceScoreInformed,sr=12000,pcm=new Float32Array(sr*10),events=Array.from({length:16},(_,i)=>({second:i*.5,pitch:55+i%12}));for(const e of events){const f=440*2**((e.pitch-69)/12);for(let j=0;j<sr*.25;j++){const t=j/sr;pcm[Math.round((e.second+.2)*sr)+j]+=.14*Math.min(1,t/.005)*Math.exp(-t*10)*Math.sin(2*Math.PI*f*t);}}
+const first=P.manual(null,0,.2,9.3,0),sync=S.analyze(events,S.extract([pcm],sr),first,9.3,()=>{},P.onsets([pcm],sr));assert.equal(sync.alignment_engine,'score-informed-v21');
+const id='b'.repeat(32),record={id,meta:{id,note_count:2,tempo_map:[{beat:0,tempo_us:500000,second:0}],note_events:[{beat:0,pitch:60,second:0},{beat:8,pitch:62,second:4}],audio_duration_sec:9.98,has_score:false,midi_name:'test.mid',audio_name:'test.wav',musicxml_title:'Test',generated_audio:false,generated_midi:false,sync},midi:new File([midi],'test.mid',{type:'audio/midi'}),audio:new File([wav],'test.wav',{type:'audio/wav'}),score:null};
+const state={schema_version:1,project_name:'Performance Sync',settings:{controls:{layoutMode:'singleline'},staff_colors:{enabled:false,keyboard:false,colors:{}},export:{download_name:'test.mp4'}},timeline:{synchronization:{schema_version:1,midi_to_audio:sync,manual_offsets:{score_offset_sec:0,piano_offset_sec:0},user_locks:sync.user_locks,review_state:'valid'},camera:{schema_version:1,camera_points:[]}},preview:{playhead_sec:2}};
+globalThis.ScoreLocalProjects={codec:{midiTiming:()=>({}),readScore:async f=>f.text(),decodeScore:()=>({})}};
+const out=await Z.exportProject(record,state),restored=await Z.readArchive(out.blob);
+assert.equal(out.manifest.schema_version,1);assert.deepEqual(restored.record.meta.sync,sync);assert.deepEqual(restored.record.state.timeline.synchronization.user_locks,sync.user_locks);assert.deepEqual(restored.record.state.timeline.synchronization.midi_to_audio,sync);
+assert.deepEqual(Buffer.from(await restored.record.midi.arrayBuffer()),midi);assert.deepEqual(Buffer.from(await restored.record.audio.arrayBuffer()),wav);
+const damaged=structuredClone(state);damaged.timeline.synchronization.midi_to_audio.anchors[1].audio=-10;
+const bad=await Z.exportProject(record,damaged);await assert.rejects(()=>Z.readArchive(bad.blob),/Invalid Performance Sync anchors/);
+console.log('PASS V2.1 metadata and schema v1 ZIP round-trip, locks, exact asset bytes, malformed anchor rejection');

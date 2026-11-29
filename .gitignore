@@ -2,6 +2,7 @@
 __pycache__/
 data/
 static/vendor/*.js
+!static/vendor/opensheetmusicdisplay.min.js
 !static/vendor/three-0.187.0.module.js
 !static/vendor/three.core.js
 *.pyc
@@ -23,6 +24,8 @@ static/*.bak*
 # Local patch delivery bundles and generated validation material
 /.scoremotion-backups/
 /.scoremotion_patch_backups/
+/.engraving-v*-backup/
+/.venv-engraving-font/
 /patch_assets/
 /patches/
 /rollback-tests/
@@ -41,6 +44,7 @@ static/*.bak*
 /static/staff-light-colors.js
 /tests/fixtures/
 /tests/validate_*.py
+/tests/test_engraving_presets_installer_v15.py
 !/tests/validate_local_mp4_audio_browser.py
 /tests/test_background_media_*.mjs
 /tests/test_staff_dynamic_v6.mjs

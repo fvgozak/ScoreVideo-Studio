@@ -300,6 +300,165 @@ function restoreJumpClefs(m,expected,actual){
   const anchor=[...a.children].find(e=>after.has(e.localName))||null;
   for(const [,c] of needed){const copy=c.cloneNode(true);copy.removeAttribute('id');a.insertBefore(copy,anchor);}
 }
+// musicxmlStateV1: snapshot written-order persistent attributes, not direction
+// spans (pedal, wedges, octave shifts, ties) or the MIDI performance tempo.
+// Keep the V1 clef-only expansion available for exact legacy migration.
+const repeatAttributeOrder=['footnote','level','divisions','key','time','staves','part-symbol','instruments','clef','staff-details','transpose','for-part','directive','measure-style'];
+function repeatAttributeValue(e){
+  if(!e)return '';
+  const tree=n=>[n.localName,[...n.attributes].filter(a=>a.localName!=='id'&&(n!==e||a.localName!=='number')).map(a=>[a.name,a.value]).sort((a,b)=>a[0].localeCompare(b[0])),n.children.length?[...n.children].map(tree):n.textContent.trim()];
+  return JSON.stringify(tree(e));
+}
+function repeatAttributePlan(measures){
+  const numbered=new Set(),keyStaffs=new Set(['1']);
+  let maxStaves=1;
+  for(const m of measures)for(const a of children(m,'attributes')){
+    const staves=Number(txt(a,'staves','1'));if(Number.isInteger(staves)&&staves>0&&staves<=64)maxStaves=Math.max(maxStaves,staves);
+    for(const e of a.children)if(['key','time','transpose','divisions'].includes(e.localName)&&e.hasAttribute('number')){
+      numbered.add(e.localName);if(e.localName==='key')keyStaffs.add(e.getAttribute('number'));
+    }
+  }
+  for(let s=1;s<=maxStaves;s++)keyStaffs.add(String(s));
+  // The existing timing decoder has one time and transpose state per part.
+  // Do not guess polymeter or staff-specific transposition semantics.
+  const tags=['divisions','key','time','transpose'].filter(k=>k==='key'||!numbered.has(k));
+  return {tags,mixedKey:numbered.has('key'),keyStaffs:[...keyStaffs]};
+}
+function repeatAttributeKey(e){return e.localName==='key'&&e.hasAttribute('number')?'key:'+e.getAttribute('number'):e.localName;}
+function updateRepeatAttributes(m,state,plan){
+  for(const a of children(m,'attributes'))for(const e of a.children){
+    if(!plan.tags.includes(e.localName))continue;
+    const k=repeatAttributeKey(e);
+    if(k==='key')for(const old of [...state.keys()])if(old.startsWith('key:'))state.delete(old);
+    state.set(k,e);
+  }
+}
+function writtenAttributeHistory(measures,plan){
+  const state=new Map();
+  // No explicit transpose means concert pitch. A later transpose must not
+  // leak into a repeat of this initial region. Do not invent a key or meter.
+  if(plan.tags.includes('transpose')){
+    const m=measures[0],e=m.ownerDocument.createElementNS(m.namespaceURI,'transpose'),c=m.ownerDocument.createElementNS(m.namespaceURI,'chromatic');c.textContent='0';e.appendChild(c);state.set('transpose',e);
+  }
+  return measures.map(m=>{const before=new Map(state);updateRepeatAttributes(m,state,plan);return before;});
+}
+function restoreJumpAttributes(m,expected,actual,plan){
+  const leading=[];
+  for(const e of m.children){if(['note','forward','backup'].includes(e.localName))break;if(e.localName==='attributes')leading.push(e);}
+  const explicit=new Set(leading.flatMap(a=>[...a.children].map(repeatAttributeKey)));
+  const needed=[];
+  const add=(wanted,have,staff=null)=>{if(!wanted||repeatAttributeValue(wanted)===repeatAttributeValue(have))return;const c=wanted.cloneNode(true);for(const e of [c,...c.getElementsByTagName('*')])e.removeAttribute('id');if(staff!==null)c.setAttribute('number',staff);needed.push(c);};
+  for(const k of plan.tags){
+    if(explicit.has(k))continue;
+    if(k==='key'&&plan.mixedKey){
+      // Restore the effective key of each staff when a staff override exists.
+      // A leading unnumbered key supersedes every staff, handled above.
+      for(const s of plan.keyStaffs){const sk='key:'+s;if(!explicit.has(sk))add(expected.get(sk)||expected.get('key'),actual.get(sk)||actual.get('key'),s);}
+    }else add(expected.get(k),actual.get(k));
+  }
+  if(!needed.length)return;
+  let a=leading[0];
+  if(!a){a=m.ownerDocument.createElementNS(m.namespaceURI,'attributes');const anchor=[...m.children].find(e=>e.localName!=='print'&&!(e.localName==='barline'&&e.getAttribute('location')==='left'));m.insertBefore(a,anchor||null);}
+  for(const c of needed){const rank=repeatAttributeOrder.indexOf(c.localName);const anchor=[...a.children].find(e=>repeatAttributeOrder.indexOf(e.localName)>rank);a.insertBefore(c,anchor||null);}
+}
+function sameRepeatPerformance(a,b){
+  const x=decodeScore(a),y=decodeScore(b);
+  return ['groups','measureStarts','tieContinuations'].every(k=>JSON.stringify(x[k])===JSON.stringify(y[k]));
+}
+// musicxmlStateV11: visual tempo and octave state, independent of MIDI time.
+function repeatDirectionPlan(measures){
+  let divisions=1,tempo=null,octaves=new Map(),octaveSafe=true,tempoSafe=true;
+  const history=[],events=[],ends=[];
+  const tempoValue=e=>{
+    const d=e.localName==='direction'?e:null,met=d?children(d,'direction-type').flatMap(t=>children(t,'metronome')):[];
+    const sounds=(d?children(d,'sound'):[e]).filter(s=>s.hasAttribute('tempo'));
+    if(!met.length&&!sounds.length)return null;
+    if(met.length>1||sounds.length>1||sounds.some(s=>!(Number(s.getAttribute('tempo'))>0))||met.some(m=>!child(m,'per-minute')||!/^\d+(\.\d+)?$/.test(txt(m,'per-minute'))||!child(m,'beat-unit')))return false;
+    return {element:e,met:met[0]||null,sound:sounds[0]||null,key:JSON.stringify([met.map(m=>[...m.children].map(c=>[c.localName,c.textContent.trim()])),sounds.map(s=>Number(s.getAttribute('tempo'))),d?txt(d,'staff','1'):'1'])};
+  };
+  for(const m of measures){
+    history.push({tempo,octaves:new Map(octaves)});
+    let cursor=0,max=0,last=0;const row=[];
+    for(const e of m.children){
+      const tag=e.localName;
+      if(tag==='attributes'){const n=Number(txt(e,'divisions',divisions));if(n>0)divisions=n;}
+      else if(tag==='backup'||tag==='forward'){cursor+=(tag==='backup'?-1:1)*Number(txt(e,'duration','0'))/divisions;max=Math.max(max,cursor);}
+      else if(tag==='note'){const chord=!!child(e,'chord'),dur=child(e,'grace')?0:Number(txt(e,'duration','0'))/divisions;if(!chord)last=cursor;max=Math.max(max,last+dur);if(!chord)cursor+=dur;}
+      else if(tag==='direction'||tag==='sound'){
+        const offset=Number(txt(e,'offset','0'))/divisions,t=cursor+offset;
+        const v=tempoValue(e);if(v===false)tempoSafe=false;else if(v){if(!Number.isFinite(t)||t< -1e-8)tempoSafe=false;row.push({time:t,tempo:v});}
+        if(tag!=='direction')continue;
+        for(const o of children(e,'direction-type').flatMap(x=>children(x,'octave-shift'))){
+          const staff=txt(e,'staff','1'),number=o.getAttribute('number')||'1',type=o.getAttribute('type'),size=o.getAttribute('size')||'8';
+          // No guessing for overlapping spans, offset/voice-dependent spans,
+          // or unrecognized continuation semantics.
+          if(offset!==0||!Number.isFinite(t)||t< -1e-8||child(e,'voice')||!['up','down','stop'].includes(type)||size!=='8')octaveSafe=false;
+          row.push({time:t,octave:{element:e,mark:o,staff,number,type,size}});
+        }
+      }
+    }
+    row.sort((a,b)=>a.time-b.time);
+    for(const event of row){
+      if(event.tempo)tempo=event.tempo;
+      else{const o=event.octave,active=octaves.get(o.staff);
+        if(o.type==='stop'){if(!active||active.number!==o.number||active.size!==o.size)octaveSafe=false;octaves.delete(o.staff);}
+        else{if(active)octaveSafe=false;octaves.set(o.staff,o);}
+      }
+    }
+    events.push(row);ends.push(Math.abs(cursor-max)<1e-8);
+  }
+  if(octaves.size)octaveSafe=false;
+  return {history,events,ends,octaveSafe,tempoSafe};
+}
+function repeatDirectionNode(m,tag){return m.ownerDocument.createElementNS(m.namespaceURI,tag);}
+function cleanRepeatDirection(e){for(const n of [e,...e.getElementsByTagName('*')])n.removeAttribute('id');return e;}
+function repeatDirectionStart(m,e){
+  // Insert before the first timed item or original direction; attributes and
+  // layout instructions at the measure head stay in place.
+  const anchor=[...m.children].find(n=>!['print','attributes'].includes(n.localName)&&!(n.localName==='barline'&&n.getAttribute('location')==='left'));
+  m.insertBefore(e,anchor||null);
+}
+function repeatTempoNode(m,t){
+  const sound=()=>{const s=repeatDirectionNode(m,'sound');s.setAttribute('tempo',t.sound.getAttribute('tempo'));return s;};
+  if(!t.met)return sound(); // playback-only: do not invent a printed tempo
+  const d=repeatDirectionNode(m,'direction'),dt=repeatDirectionNode(m,'direction-type');
+  if(t.element.hasAttribute('placement'))d.setAttribute('placement',t.element.getAttribute('placement'));
+  const met=cleanRepeatDirection(t.met.cloneNode(true));for(const k of ['default-x','default-y','relative-x','relative-y'])met.removeAttribute(k);
+  dt.appendChild(met);d.appendChild(dt);
+  const staff=child(t.element,'staff');if(staff)d.appendChild(staff.cloneNode(true));if(t.sound)d.appendChild(sound());return d;
+}
+function repeatOctaveNode(m,o,stop){
+  const d=repeatDirectionNode(m,'direction'),dt=repeatDirectionNode(m,'direction-type'),mark=repeatDirectionNode(m,'octave-shift');
+  if(o.element.hasAttribute('placement'))d.setAttribute('placement',o.element.getAttribute('placement'));
+  mark.setAttribute('type',stop?'stop':o.type);mark.setAttribute('size',o.size);mark.setAttribute('number',o.number);
+  dt.appendChild(mark);d.appendChild(dt);const staff=repeatDirectionNode(m,'staff');staff.textContent=o.staff;d.appendChild(staff);return d;
+}
+function repeatOctaveAllowed(plan,order){
+  if(!plan.octaveSafe)return false;
+  // A synthetic stop is appended to the preceding measure. If its XML cursor
+  // is not at the end (e.g. a short final voice), do not alter this part's spans.
+  for(let i=1;i<order.length;i++)if(order[i]!==order[i-1]+1){
+    const before=plan.history[order[i-1]+1]?.octaves||new Map(),after=plan.history[order[i]].octaves;
+    if([...before].some(([s,o])=>after.get(s)!==o)&&!plan.ends[order[i-1]])return false;
+  }
+  return true;
+}
+function restoreRepeatDirections(m,previous,sourceIndex,plan,actual,allowOctave,jump){
+  const expected=plan.history[sourceIndex],row=plan.events[sourceIndex];
+  if(jump){
+    if(plan.tempoSafe&&expected.tempo&&actual.tempo?.key!==expected.tempo.key&&!row.some(e=>e.tempo&&Math.abs(e.time)<1e-8))repeatDirectionStart(m,repeatTempoNode(m,expected.tempo));
+    if(plan.tempoSafe)actual.tempo=expected.tempo||actual.tempo;
+    if(allowOctave){
+      for(const [s,o] of actual.octaves)if(expected.octaves.get(s)!==o){
+        const anchor=[...previous.children].find(e=>e.localName==='barline'&&e.getAttribute('location')!=='left');
+        previous.insertBefore(repeatOctaveNode(previous,o,true),anchor||null);
+      }
+      for(const [s,o] of expected.octaves)if(actual.octaves.get(s)!==o)repeatDirectionStart(m,repeatOctaveNode(m,o,false));
+      actual.octaves=new Map(expected.octaves);
+    }
+  }
+  for(const e of row){if(e.tempo)actual.tempo=e.tempo;else if(allowOctave){const o=e.octave;if(o.type==='stop')actual.octaves.delete(o.staff);else actual.octaves.set(o.staff,o);}}
+}
 function unfoldScore(xmlText,restoreClefs=true){
   const doc=new DOMParser().parseFromString(xmlText,'application/xml'),root=doc.documentElement;
   if(root.localName!=='score-partwise')throw Error('score-timewise 반복 자동전개는 지원하지 않습니다.');
@@ -347,11 +506,18 @@ function unfoldScore(xmlText,restoreClefs=true){
   expand(0,count-1);
   for(const part of parts){
     const originals=children(part,'measure'),history=writtenClefHistory(originals),actual=new Map();
+    const stateMode=restoreClefs===true||restoreClefs==='state1',plan=stateMode?repeatAttributePlan(originals):null,attributeHistory=plan?writtenAttributeHistory(originals,plan):null,attributeActual=new Map();
+    if(plan&&attributeHistory.length)for(const [k,e] of attributeHistory[0])attributeActual.set(k,e);
+    const directionPlan=restoreClefs===true?repeatDirectionPlan(originals):null,directionActual={tempo:null,octaves:new Map()};
+    const allowOctave=directionPlan&&repeatOctaveAllowed(directionPlan,order);
+    let previous=null;
     for(const n of originals)part.removeChild(n);
     for(let i=0;i<order.length;i++){
       const m=originals[order[i]].cloneNode(true);m.setAttribute('number',String(i+1));
       if(restoreClefs&&i>0&&order[i]!==order[i-1]+1)restoreJumpClefs(m,history[order[i]],actual);
       updateClefs(m,actual);
+      if(plan){if(i>0&&order[i]!==order[i-1]+1)restoreJumpAttributes(m,attributeHistory[order[i]],attributeActual,plan);updateRepeatAttributes(m,attributeActual,plan);}
+      if(directionPlan)restoreRepeatDirections(m,previous,order[i],directionPlan,directionActual,allowOctave,i>0&&order[i]!==order[i-1]+1);
       for(const node of [m,...m.getElementsByTagName('*')]){
         if(node.hasAttribute('id'))node.setAttribute('id',`play${i+1}-`+node.getAttribute('id'));
         if(node.localName==='print'){node.removeAttribute('new-system');node.removeAttribute('new-page');}
@@ -360,7 +526,7 @@ function unfoldScore(xmlText,restoreClefs=true){
         for(const c of [...barline.children])if(['repeat','ending'].includes(c.localName))barline.removeChild(c);
         if(!barline.children.length)m.removeChild(barline);
       }
-      part.appendChild(m);
+      part.appendChild(m);previous=m;
     }
   }
   return {xml:new XMLSerializer().serializeToString(doc),source_measures:count,playback_measures:order.length,spans};
@@ -372,16 +538,20 @@ function repeatClefRoot(xml){
   if(doc.documentElement.localName!=='score-partwise'||doc.querySelector('parsererror'))return null;
   return new XMLSerializer().serializeToString(doc.documentElement);
 }
-function repairRepeatClefs(source,playback){
+function repairRepeatClefs(source,playback,allowDirections=true){
   if(typeof source!=='string'||typeof playback!=='string')return null;
-  const fixed=unfoldScore(source);if(!fixed)return null;
+  const fixed=unfoldScore(source,allowDirections?true:'state1');if(!fixed)return null;
   const current=repeatClefRoot(playback),target=repeatClefRoot(fixed.xml);
   if(!current||current===target)return null;
-  const legacy=unfoldScore(source,false);
-  if(!legacy||current!==repeatClefRoot(legacy.xml))return null;
+  const clefs=unfoldScore(source,'clef');
+  const clefRoot=clefs&&repeatClefRoot(clefs.xml);
+  const state1=unfoldScore(source,'state1'),isState1=current===repeatClefRoot(state1.xml),isClef=current===clefRoot;
+  if(!isState1&&!isClef){const legacy=unfoldScore(source,false);if(!legacy||current!==repeatClefRoot(legacy.xml))return null;}
+  const safe=[fixed,state1,clefs].find(x=>x&&current!==repeatClefRoot(x.xml)&&sameRepeatPerformance(playback,x.xml)&&(!isState1||x===fixed)&&(!isClef||x!==clefs));
+  if(!safe){console.warn('MusicXML repeat state: existing alignment would change; rebuild from original MusicXML and MIDI to apply full correction.');return null;}
   // Preserve whether the archived playback had a standard DTD header removed.
   const doc=new DOMParser().parseFromString(playback,'application/xml');
-  const root=new DOMParser().parseFromString(fixed.xml,'application/xml').documentElement;
+  const root=new DOMParser().parseFromString(safe.xml,'application/xml').documentElement;
   doc.replaceChild(doc.importNode(root,true),doc.documentElement);
   return new XMLSerializer().serializeToString(doc);
 }

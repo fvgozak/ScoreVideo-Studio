@@ -41,9 +41,12 @@ function repeatClefFingerprint(xml){
 async function repairStoredRepeatClefs(record){
   if(!record?.scoreOriginal||typeof record.score!=='string'||record.meta?.repeat_info?.mode!=='unfolded')return record;
   try{
-    const corrected=codec.repairRepeatClefs(await codec.readScore(record.scoreOriginal),record.score);
-    if(!corrected)return record;
+    // musicxmlStateV11: inserted directions can shift score-editor IDs.
+    // Keep existing edited scores on the prior attribute-only migration path.
     const editor=record.state?.extensions?.score_editor;
+    const hasEdits=!!Object.keys(editor?.edits||{}).length;
+    const corrected=codec.repairRepeatClefs(await codec.readScore(record.scoreOriginal),record.score,!hasEdits);
+    if(!corrected)return record;
     // Only re-key edits that refer to the exact pre-fix playback. All source
     // measure/direction/note identities are retained; the only change is clefs.
     let state=record.state;
@@ -360,6 +363,23 @@ async function autoSync(record){
     anchors:[{midi:0,audio:shift},{midi:last,audio:last+shift}],note_events:record.meta.note_count};
 }
 
+// Performance Sync: atomically persist timing and portable state together.
+async function commitPerformanceSync(id,sync,expected,state){
+  const record=await load(id);
+  if(!record||record.midi!==expected.midi||record.audio!==expected.audio||JSON.stringify(record.meta.sync||null)!==JSON.stringify(expected.sync||null))throw Error('stale');
+  if(!root.ScorePerformanceSync.validate(sync)||!state?.timeline?.synchronization)throw Error('invalid');
+  const saved=structuredClone(state),updated={...record,meta:{...record.meta,sync},state:saved};
+  saved.timeline.synchronization.midi_to_audio=sync;
+  saved.timeline.synchronization.user_locks=sync?.user_locks||[];
+  saved.timeline.synchronization.review_state='valid';
+  await storeWithState(updated);return updated.meta.sync;
+}
+async function saveLegacySync(record,sync){
+  const current=await load(record.id);if(!current||current.midi!==record.midi||current.audio!==record.audio||current.meta.sync!==record.meta.sync)throw Error('stale');
+  const state=current.state?structuredClone(current.state):null;
+  if(state?.timeline?.synchronization){state.timeline.synchronization.midi_to_audio=sync;state.timeline.synchronization.user_locks=[];state.timeline.synchronization.review_state='valid';if(sync)state.timeline.synchronization.manual_offsets={score_offset_sec:0,piano_offset_sec:0};}
+  await storeWithState({...current,meta:{...current.meta,sync},state});
+}
 async function saveState(id,state){
   const record=await load(id);if(!record)throw Error('프로젝트가 존재하지 않습니다.');
   const saved=structuredClone(state),database=await db();
@@ -438,6 +458,13 @@ async function replaceAsset(id,role,file){
       updated.state.timeline.synchronization.review_state='needs-review';
       updated.state.timeline.synchronization.midi_to_audio=record.meta.sync||updated.state.timeline.synchronization.midi_to_audio||null;
     }
+    // Preserve the user's old anchors for review, but do not apply them to different audio/MIDI.
+    if((role==='midi'||role==='audio')&&record.meta.sync?.method==='performance-sync-v1'){
+      updated.meta.sync=null;
+      if(updated.state.timeline?.synchronization){const review=updated.state.timeline.synchronization;
+        review.previous_performance_sync=record.meta.sync;review.midi_to_audio=null;
+        review.user_locks=(record.meta.sync.user_locks||[]).map(l=>({...l,status:'needs-review'}));}
+    }
     if(updated.state.timeline?.camera)updated.state.timeline.camera.review_state='needs-review';
   }
   if(role==='background'||role==='palette_source')updated.state=record.state;
@@ -500,10 +527,10 @@ async function apiFetch(input,init={}){
       await store(record);cacheAsset(id,'background',null);return json({background_filename:null});
     }
     if(action==='auto-sync'&&method==='POST'){
-      const sync=await autoSync(record);record.meta.sync=sync;await store(record);return json(sync);
+      const sync=await autoSync(record);await saveLegacySync(record,sync);return json(sync);
     }
     if(action==='auto-sync'&&method==='DELETE'){
-      record.meta.sync=null;await store(record);return json({sync:null});
+      await saveLegacySync(record,null);return json({sync:null});
     }
     if(action==='status'&&method==='GET')return json({state:'idle'});
     if(action==='render'&&method==='POST')return error('브라우저 모드에서는 고속 WebCodecs MP4 출력을 선택하세요.',501);
@@ -519,7 +546,7 @@ root.ScoreLocalProjects={enabled:true,assetUrl,openProject:load,createProject,co
         const anchor=sampleName(Number(pitch));
         return decodedSalamanderSample(anchor.name,anchor.sourcePitch,()=>context);
       },
-  saveState,savePaletteSource,importRecord,replaceAsset,undoReplace,reanalyzeAlignment,restoreAlignment,forget,ensureAudio,validateAudio:durationFromAudio,
+  commitPerformanceSync,saveState,savePaletteSource,importRecord,replaceAsset,undoReplace,reanalyzeAlignment,restoreAlignment,forget,ensureAudio,validateAudio:durationFromAudio,
   async setStaffGroups(id,groups){
     const record=await load(id);if(!record)throw Error('프로젝트를 찾지 못했습니다.');
     record.meta.staff_groups=groups;await store(record);return groups;

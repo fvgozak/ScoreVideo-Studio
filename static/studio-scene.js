@@ -132,7 +132,7 @@
     const auroraPreset=auroraPresets[x.auroraPreset] ? x.auroraPreset : (x.auroraPreset==='theme'||x.auroraPreset==='custom'?x.auroraPreset:'polar');
     const auroraDefault=auroraPresets[auroraPreset]||auroraPresets.polar;
     const font=FONT_STACKS[x.font]?x.font:'sans';
-    const notationStyle=['classic','modern','jazz','manuscript'].includes(x.notationStyle)?x.notationStyle:'classic';
+    const notationStyle=['classic','modern','jazz','manuscript','ink-sketch','chalk-sketch','petaluma'].includes(x.notationStyle)?x.notationStyle:'classic';
     return {template,cameraMode,fxMode,lightColorMode,lightColorPreset,velocityScale:x.velocityScale==='relative'?'relative':'absolute',minimalMode:Boolean(x.minimalMode),animateBackground:Boolean(x.animateBackground),fxStrength:clamp(Number(x.fxStrength??base.fxStrength)||0,0,4),
       scoreImpactEnabled:x.scoreImpactEnabled!==false,scoreImpactStrength:clamp(Number(x.scoreImpactStrength??1.4)||0,0,4),
       scoreParticles:{on:x.scoreParticles?.on===true,
@@ -144,7 +144,7 @@
         brightness:clamp(Number(x.scoreParticles?.brightness??1.2),.1,2)},
       title:String(x.title||'').slice(0,120),artist:String(x.artist||'').slice(0,120),
       credit:String(x.credit||'').slice(0,200),showText:x.showText!==false,
-      font,notationStyle,titleGap:clamp(Number(x.titleGap??65),0,320),
+      font,notationStyle,engravingStrokes:root.ScoreEngravingStyle?.normalizeStrokes(x.engravingStrokes)||{staff:100,stem:100,beam:100,rough:0},engravingMaterial:root.ScoreEngravingStyle?.normalizeMaterial(x.engravingMaterial)||{kind:'none',strength:65},engravingLuminous:root.ScoreEngravingStyle?.normalizeLuminous(x.engravingLuminous)||{strength:0,radius:3},titleGap:clamp(Number(x.titleGap??65),0,320),
       auroraPreset,auroraLow:validColor(x.auroraLow,auroraDefault.low),auroraHigh:validColor(x.auroraHigh,auroraDefault.high),
       lightPaletteStops:Array.isArray(x.lightPaletteStops)&&x.lightPaletteStops.length>=3&&x.lightPaletteStops.length<=8
         &&x.lightPaletteStops.every(c=>/^#[0-9a-f]{6}$/i.test(c))?[...x.lightPaletteStops]:null,

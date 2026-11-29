@@ -129,6 +129,7 @@ async function readArchive(file){
     }else if(!/\.xml$|\.musicxml$/.test(name))throw Error('악보 확장자가 유효하지 않습니다.');
   }
   const sync=await zip.json(manifest.timeline.synchronization),camera=await zip.json(manifest.timeline.camera);
+  if(root.ScorePerformanceSync&&!root.ScorePerformanceSync.validate(sync?.midi_to_audio))throw Error('Invalid Performance Sync anchors');
   if(!Array.isArray(camera?.camera_points)||camera.camera_points.length>500)throw Error('카메라 포인트 정보가 손상됐습니다.');
   const analysis=manifest.analysis?.data_file?await zip.json(manifest.analysis.data_file):{};
   const meta=analysis?.meta;

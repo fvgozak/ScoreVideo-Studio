@@ -312,7 +312,7 @@
        sync:this.meta.sync,offsetSec:s.offsetSec,
        zoom:s.zoom*s.layoutScale,cameraPoints:s.cameraPoints,
        stageRoot:this.viewport,
-       effects:{...s.effects,scoreEdits:s.scoreEdits,scoreEditorZoom:s.zoom,lightColorMode:s.scene.lightColorMode,
+       effects:{...s.effects,notationStyle:s.scene.notationStyle,engravingStrokes:s.scene.engravingStrokes,engravingMaterial:s.scene.engravingMaterial,engravingLuminous:s.scene.engravingLuminous,scoreEdits:s.scoreEdits,scoreEditorZoom:s.zoom,lightColorMode:s.scene.lightColorMode,
          auroraLow:s.scene.auroraLow,auroraHigh:s.scene.auroraHigh,velocityScale:s.scene.velocityScale,
          lightPaletteStops:s.scene.lightPaletteStops,lightColorPreset:s.scene.lightColorPreset,
        // Explicit Y slider controls internal score spacing in both layouts.
@@ -368,7 +368,8 @@
    setSettings(settings,{layout=false}={}){
      const next=normalized(settings,this.meta);
      const prev=this.settings;this.settings=next;
-     const changed=layout||(next.effects.drawScore&&this.follower?.scoreEditorNeedsDrawingRebuild)||JSON.stringify(prev.scoreEdits)!==JSON.stringify(next.scoreEdits)||prev.zoom!==next.zoom||prev.layoutScale!==next.layoutScale||prev.designEdge!==next.designEdge||prev.scrollMode!==next.scrollMode||
+     const changed=layout||JSON.stringify(prev.scene.engravingLuminous)!==JSON.stringify(next.scene.engravingLuminous)||(next.scene.engravingLuminous.strength>0&&prev.effects.glow!==next.effects.glow)||JSON.stringify(prev.scene.engravingMaterial)!==JSON.stringify(next.scene.engravingMaterial)||JSON.stringify(prev.scene.engravingStrokes)!==JSON.stringify(next.scene.engravingStrokes)||(prev.scene.notationStyle!==next.scene.notationStyle&&
+       (root.ScoreMusicFont?.isFont(prev.scene.notationStyle)||root.ScoreMusicFont?.isFont(next.scene.notationStyle)||root.ScoreEngravingStyle?.isSketch(prev.scene.notationStyle)||root.ScoreEngravingStyle?.isSketch(next.scene.notationStyle)))||(next.effects.drawScore&&this.follower?.scoreEditorNeedsDrawingRebuild)||JSON.stringify(prev.scoreEdits)!==JSON.stringify(next.scoreEdits)||prev.zoom!==next.zoom||prev.layoutScale!==next.layoutScale||prev.designEdge!==next.designEdge||prev.scrollMode!==next.scrollMode||
        prev.scoreRegion.widthPercent!==next.scoreRegion.widthPercent||
        prev.scoreRegion.xPercent!==next.scoreRegion.xPercent||
        prev.scoreRegion.heightPercent!==next.scoreRegion.heightPercent||

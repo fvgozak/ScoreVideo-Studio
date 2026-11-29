@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const root=process.argv[2]||'.',read=p=>fs.readFileSync(path.join(root,p),'utf8');
+const src=read('static/engraving-preview-perf-v16.js'),app=read('static/app.js'),html=read('static/index.html');
+const context={window:{location:{search:''}},URLSearchParams};vm.createContext(context);vm.runInContext(src,context);
+const perf=context.window.ScoreEngravingPerfV16;
+assert.equal(perf.report().version,'1.6.1');assert.equal(perf.report().strategy,'idle');
+assert.equal(perf.setEnabled(false),false);assert.equal(perf.setEnabled(true),true);
+assert(src.includes('opacity:0!important'));assert(src.includes('filter:none!important'));
+assert(src.includes('state.drawing!==drawing(stage)'));assert(src.includes("s.drawing?'draw':'1'"));
+assert(src.includes(':not(.score-glowing):not(.score-note-moving):not(.score-minimal-active)'));
+assert(src.includes("!['points','dynamic'].includes"));
+assert(app.includes('SCOREMOTION_ENGRAVING_PREVIEW_PERF_V16'));assert(app.includes('ScoreEngravingPerfV16?.reset("export")'));assert(app.includes('ScoreEngravingPerfV16?.reset("export preparation")'));assert(app.includes('ScoreEngravingPerfV16?.beginMutation()'));
+assert(html.indexOf('/static/engraving-preview-perf-v16.js?v=161')>=0);assert(html.indexOf('/static/engraving-preview-perf-v16.js?v=161')<html.indexOf('/static/app.js'));
+assert(!read('static/render.html').includes('engraving-preview-perf-v16'));
+console.log('PASS: V1.6.1 version, dual culling strategy, editor hooks, export isolation');

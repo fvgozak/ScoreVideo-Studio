@@ -299,6 +299,7 @@
       if(el.closest?.('.vf-ledgers,.vf-stem,.vf-beam,.vf-curve,.vf-slur,.vf-tie,.vf-tuplet'))return false;
       const parent=el.parentElement;
       if(!parent?.classList?.contains('vf-measure'))return false;
+      if(el.hasAttribute?.('data-engraving-staff'))return true;
       // A staff line is a near-zero-height stroke contained directly in a
       // VexFlow measure (under the staffline group). Slurs/ledger lines are
       // inside their own semantic groups and must be revealed with notation.
@@ -599,7 +600,15 @@
       if(this.scrollMode==='horizontal')ScoreFollower.singleLineRules(this.osmd.EngravingRules);
       this.osmd.zoom=this.zoom;
       if(this.osmd.EngravingRules)this.osmd.EngravingRules.StaffLineColor=c.staff;
+      if(!window.ScoreMusicFont&&this.effects.notationStyle==="petaluma")throw Error("Music font module missing");
+      const renderNotation=()=>{
       if(window.ScoreEditor?.render)window.ScoreEditor.render(this.osmd);else this.osmd.render();
+      };
+      if(window.ScoreMusicFont)window.ScoreMusicFont.render(this.effects.notationStyle,renderNotation);else renderNotation();
+      window.ScoreEngravingStyle?.apply(this.container,this.effects.notationStyle);
+      window.ScoreEngravingStyle?.applyStrokes(this.container,this.effects.notationStyle,this.effects.engravingStrokes);
+      window.ScoreEngravingStyle?.applyMaterial(this.container,this.effects.engravingMaterial);
+      window.ScoreEngravingStyle?.applyLuminous(this.container,this.effects.engravingLuminous,c.glow,this.zoom);
       // A tiny fixed tilt sequence gives the manuscript preset a hand-copied
       // rhythm. It is deterministic, so preview and exported frames agree.
       const tilt=[-4,2,-2,3,-1,1];

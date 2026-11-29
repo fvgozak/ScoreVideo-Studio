@@ -1,5 +1,5 @@
 {
-  "count": 170,
+  "count": 178,
   "ids": [
     "aspectRatio",
     "customAspectHeight",
@@ -170,7 +170,15 @@
     "gpuTrailOn",
     "gpuTrailStrength",
     "gpuVolumetricOn",
-    "gpuVolumetricStrength"
+    "gpuVolumetricStrength",
+    "engravingStaffWidth",
+    "engravingStemWidth",
+    "engravingBeamWidth",
+    "engravingRoughness",
+    "engravingMaterial",
+    "engravingMaterialStrength",
+    "engravingLuminousStrength",
+    "engravingLuminousRadius"
   ],
   "types": {
     "aspectRatio": "string",
@@ -342,6 +350,14 @@
     "gpuTrailOn": "boolean",
     "gpuTrailStrength": "string",
     "gpuVolumetricOn": "boolean",
-    "gpuVolumetricStrength": "string"
+    "gpuVolumetricStrength": "string",
+    "engravingStaffWidth": "string",
+    "engravingStemWidth": "string",
+    "engravingBeamWidth": "string",
+    "engravingRoughness": "string",
+    "engravingMaterial": "string",
+    "engravingMaterialStrength": "string",
+    "engravingLuminousStrength": "string",
+    "engravingLuminousRadius": "string"
   }
 }
