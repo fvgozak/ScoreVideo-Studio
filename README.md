@@ -50,6 +50,8 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 
 싱글라인 영상에는 Cinematic Balanced·Continuous Flow 간격도 고를 수 있다. 이 설정은 MIDI와 악보의 시간 대응을 보고 일부 마디 폭을 넓힌다. 반복 구조나 시간 정보가 불확실하면 기본 조판으로 돌아간다. 카메라의 Smooth Flow는 이동을 부드럽게 하고, Continuous View는 이동 중 선택한 음표 포인트에 줌을 준다. 프레이즈 분석은 후보만 보여주며, **연출 포인트 적용**을 눌러야 프로젝트의 카메라 포인트에 추가된다. 기존 포인트는 유지한다.
 
+카메라 설정에서는 기본 이동 방식과 음표 포인트 사용 여부를 따로 고를 수 있다. Continuous View의 포인트 충격 효과와 Smooth Flow의 자동 충격 효과는 선택해서 켠다. 멜로디 따라가기는 자동 분석·특정 성부·선율 이어받기 중에서 대상을 고르며, 악보의 세로 위치만 조금 옮긴다. 악보에 트릴이 적혀 있고 MIDI에 대응하는 교대 타건이 확인되면 발광을 실제 타건에 맞춘다. **화면 구도 분석**은 16:9·1:1·9:16 배치를 제안할 뿐이며, 적용 후에는 되돌릴 수 있다.
+
 ## 저장소 구성
 
 | 경로 | 내용 |
@@ -73,6 +75,8 @@ node tests/test_engraving_font_v11.cjs
 .venv/bin/python tests/test_layout_director_browser_v14.py
 node tests/test_layout_director_v14.cjs . --installed
 .venv/bin/python tests/test_spatial_layout_browser_v204.py
+node tests/test_trill_light.cjs
+node tests/test_adaptive_composition_v206.cjs
 .venv/bin/python tests/validate_local_mp4_audio_browser.py
 ```
 

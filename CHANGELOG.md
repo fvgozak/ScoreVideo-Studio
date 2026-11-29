@@ -14,6 +14,20 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-11-30 — 카메라 조작, 멜로디 추적, 악보 발광
+
+카메라 이동과 음표 포인트 설정을 한 화면에서 다루기 쉽게 정리했다. 멜로디를 따라가는 세로 구도와 타건 충격, 트릴 발광을 추가했고, 화면 구도는 분석 결과를 보고 직접 적용하도록 만들었다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/f2302e6).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| 카메라 설정·충격 | 기본 카메라와 음표 포인트 사용 여부를 나눠 표시하되 기존 저장값은 유지한다. Continuous View의 수동 포인트 충격과 Smooth Flow의 선택형 자동 충격은 악보·건반을 포함한 화면 전체에 적용한다. 자동 충격은 강한 저음 옥타브 타건을 기준으로 제한한다. | [설정 연결](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/cinematic/camera-controls-v2052.js), [충격 계산](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/cinematic/impact-shake-v20531.js) |
+| 멜로디 구도 | 기존 다섯 가지 멜로디 분석 방식을 같은 입력으로 비교하는 읽기 전용 도구를 추가했다. 자동 분석·특정 성부·선율 이어받기 중 대상을 고르면, 싱글라인 카메라의 세로 위치를 제한된 범위에서 조정한다. 기존 줌과 화면 경계를 우선한다. | [분석 도구](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/cinematic/melody-analyzer-v2053.js), [구도 추적](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/cinematic/melody-tracking-v2054.js), [선율 이어받기](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/cinematic/melody-relay-v2055.js) |
+| 트릴 발광 | 악보에 명시된 트릴과 같은 MIDI 트랙·채널의 교대 타건이 확인되면 음표 머리 빛을 실제 타건 시각에 맞춘다. 정렬과 카메라에 쓰는 원래 음표 목록은 바꾸지 않는다. | [발광 이벤트](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/score-core.js), [회귀 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/tests/test_trill_light.cjs) |
+| 화면 구도 제안 | 16:9·1:1·9:16 악보 영역의 줌과 여백을 계산해 제안한다. 분석만으로 설정은 바뀌지 않는다. 적용 뒤 공간 검증에 실패하면 이전 설정으로 돌아가며, 성공한 적용도 되돌릴 수 있다. | [제안 계산](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/cinematic/adaptive-composition-v206.js), [화면 연결](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/app.js) |
+| 확대 출력·저장 | 카메라 확대 중에는 악보 SVG를 고정된 원본 격자로 나눠 출력 캐시 키의 변동을 줄인다. 새 카메라 설정 다섯 개와 특수 상태를 프로젝트에 저장한다. `project.json`의 `schema_version`은 1 그대로다. | [출력 합성기](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/static/gpu-composer.js), [상태 왕복 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/f2302e6/tests/test_project_state_roundtrip.mjs) |
+
+확인한 것: 새 카메라·멜로디·트릴·구도 검사와 기존 악보·GPU 합성·프로젝트 저장 검사가 통과했다. 멜로디 분석은 이름표가 있는 합성 예제 여섯 가지와 Dream Journey MIDI 타건 1,557개를 확인했다. 실제 곡 MIDI에는 정답 선율 이름표가 없어 정확도를 뜻하는 수치는 내지 않았다. 브라우저 저장·렌더링 검사 13개가 통과했고 1개는 건너뛰었다. 세 언어 번역 키와 정적 배포 빌드도 확인했다. 실제 곡의 전곡 MP4 화면과 카메라 움직임을 눈으로 비교하는 검사는 이번에 하지 않았다.
+
 ## 2026-11-30 — 영상용 악보 흐름과 카메라
 
 싱글라인 악보에서 연주 속도에 따라 마디가 너무 빨리 지나가거나 카메라가 갑자기 움직이는 부분을 손봤다. 악보 간격과 카메라 이동을 별도로 조절하고, 프레이즈 분석 결과는 확인한 뒤에만 포인트로 적용한다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/48b174e).
