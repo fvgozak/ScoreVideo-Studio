@@ -14,6 +14,19 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-11-30 — 영상용 악보 흐름과 카메라
+
+싱글라인 악보에서 연주 속도에 따라 마디가 너무 빨리 지나가거나 카메라가 갑자기 움직이는 부분을 손봤다. 악보 간격과 카메라 이동을 별도로 조절하고, 프레이즈 분석 결과는 확인한 뒤에만 포인트로 적용한다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/48b174e).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| 음악 구조·간격 | 악보 마디, 음표 밀도, 쉼표, 실제 연주 시간과 조판 폭을 읽는 진단을 추가했다. Cinematic Balanced·Continuous Flow는 싱글라인에서 연주 시간에 비해 좁은 마디만 제한적으로 넓힌다. 조판 후 음표 수·오선 위치·폭 증가를 검증하고, 시간 정보나 반복 구조가 불확실하면 원본 간격으로 복귀한다. | [구조 분석](https://github.com/fvgozak/ScoreVideo-Studio/blob/48b174e/static/cinematic/musical-structure-v201.js), [적응형 간격](https://github.com/fvgozak/ScoreVideo-Studio/blob/48b174e/static/cinematic/spatial-layout-v204.js) |
+| 카메라 이동 | Smooth Flow는 싱글라인 악보의 스크롤 경로를 부드럽게 만든다. Continuous View는 그 이동을 유지하며 기존 자동·수동 음표 포인트에서 줌 연출을 더한다. 새 모드에서도 미리보기와 출력이 같은 카메라 코드를 쓰도록 연결했다. | [이동 경로](https://github.com/fvgozak/ScoreVideo-Studio/blob/48b174e/static/cinematic/smooth-camera-v202.js), [포인트 연출](https://github.com/fvgozak/ScoreVideo-Studio/blob/48b174e/static/cinematic/camera-continuity-v2051.js) |
+| 프레이즈 포인트 | 프레이즈 경계, 템포 변화, 클라이맥스·종지 후보를 분석해 미리 보여준다. 분석만으로 프로젝트는 바뀌지 않으며 적용 버튼을 누르면 기존 포인트를 남긴 채 새 포인트를 추가한다. 프로젝트나 설정이 분석 뒤 바뀌면 적용을 막는다. | [후보 계산](https://github.com/fvgozak/ScoreVideo-Studio/blob/48b174e/static/cinematic/phrase-direction-v205.js), [적용 화면](https://github.com/fvgozak/ScoreVideo-Studio/blob/48b174e/static/app.js) |
+| 저장·호환 | 새 간격은 기존 설정에, 카메라 모드는 기존 장면 설정에 저장한다. 예전 프로젝트의 기본 간격과 카메라 선택은 유지하고 `project.json`의 `schema_version`은 1 그대로다. 로컬 패치 복사본은 Git 추적에서 제외했다. | [무대 설정](https://github.com/fvgozak/ScoreVideo-Studio/blob/48b174e/static/stage-runtime.js), [회귀 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/48b174e/tests/test_spatial_layout_v204.cjs) |
+
+확인한 것: 여섯 가지 새 기능 검사가 통과했다. Chromium에서 8마디·음표 88개를 유지하며 두 영상용 간격이 적용됐고 폭 증가는 각각 약 8.9%, 10.8%였다. 시간 정보가 빠진 경우에는 기본 조판으로 복귀했다. 기존 악보·합성기·프로젝트 저장 검사와 브라우저 저장·렌더링 검사 13개도 통과했다(1개 건너뜀). 세 언어 번역 키, JavaScript·Python 구문, 정적 배포 빌드도 확인했다. 실제 곡의 전곡 MP4와 카메라 움직임을 눈으로 비교하는 검사는 이번에 하지 않았다.
+
 ## 2026-11-30 — OSMD 조판과 악보 간격 조정
 
 악보 기호와 간격을 손보면서 OSMD 번들을 2.3.1로 올렸다. 새 버전의 SVG 구조에 맞춰 미리보기와 출력에서 쓰는 악보 처리 코드를 함께 고쳤다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/3865dd2).

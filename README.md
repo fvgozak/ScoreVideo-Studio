@@ -48,6 +48,8 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 
 악보 간격은 원본·조밀·여유 중에서 고른다. 조밀 모드에서는 한 줄에 더 많은 마디가 들어갈 수 있고, 여유 모드에서는 오선 간격도 넓어진다. 실제 결과는 악보 내용과 페이지 폭에 따라 달라진다. 조판에는 저장소에 포함한 OSMD 2.3.1을 사용한다. 템포 표시용 음악 기호의 윤곽 데이터는 Bravura Text·Petaluma Text에서 가져왔으며 라이선스 고지는 `static/music-glyph-bravura-OFL.txt`, `static/music-glyph-petaluma-OFL.txt`에 있다.
 
+싱글라인 영상에는 Cinematic Balanced·Continuous Flow 간격도 고를 수 있다. 이 설정은 MIDI와 악보의 시간 대응을 보고 일부 마디 폭을 넓힌다. 반복 구조나 시간 정보가 불확실하면 기본 조판으로 돌아간다. 카메라의 Smooth Flow는 이동을 부드럽게 하고, Continuous View는 이동 중 선택한 음표 포인트에 줌을 준다. 프레이즈 분석은 후보만 보여주며, **연출 포인트 적용**을 눌러야 프로젝트의 카메라 포인트에 추가된다. 기존 포인트는 유지한다.
+
 ## 저장소 구성
 
 | 경로 | 내용 |
@@ -70,6 +72,7 @@ node tests/test_performance_sync_v1.cjs
 node tests/test_engraving_font_v11.cjs
 .venv/bin/python tests/test_layout_director_browser_v14.py
 node tests/test_layout_director_v14.cjs . --installed
+.venv/bin/python tests/test_spatial_layout_browser_v204.py
 .venv/bin/python tests/validate_local_mp4_audio_browser.py
 ```
 
