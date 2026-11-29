@@ -14,6 +14,19 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-11-29 — 반복 악보 상태, 실연 음원 동기화, 조판 스타일
+
+반복 구간을 다시 연주할 때 악보의 기호 상태가 앞 구간에서 넘어오는 문제를 이어서 고쳤다. 직접 녹음한 연주 음원은 MIDI와 시간축을 맞추고, 악보 디자인은 선과 재질까지 조절할 수 있게 했다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/3d91c3b).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| MusicXML 반복 전개 | 반복 진입 지점에서 음자리표에 더해 조표·박자·분할값·이조 상태를 복원한다. 악보에 표시하는 템포와 8va 기호도 다시 맞춘다. 원본 MusicXML과 MIDI는 그대로 두고 재생용 파생 악보만 바꾼다. 예전에 저장한 파생 악보는 이전 전개 결과와 정확히 일치하고 기호 편집 충돌이 없을 때만 교정한다. | [반복 상태 처리](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/static/local-project-codec.js), [브라우저 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/tests/test_musicxml_repeat_state_browser_v11.py) |
+| 실연 음원 동기화 | 음원의 시작점과 음높이 정보를 MIDI·악보와 대조해 시간 대응점을 만든다. 결과를 파형에서 확인하고 앵커를 직접 고치거나 구간을 잠근 뒤 뒤쪽만 다시 분석할 수 있다. 원본 오디오와 MIDI는 수정하지 않는다. 분석 결과와 수동 수정값을 프로젝트 및 ZIP에 저장한다. | [동기화 분석](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/static/performance-sync.js), [파형 편집기](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/static/performance-editor.js) |
+| 악보 조판 | Petaluma 글꼴 윤곽, 오선·기둥·빔의 굵기, 거칠기, 잉크·연필·분필 질감과 발광을 추가했다. 기본 디자인을 고르거나 내 프리셋을 저장·가져올 수 있다. 미리보기에서 보이지 않는 악보 요소는 그리기를 줄인다. 미리보기와 출력은 같은 조판 설정을 읽는다. | [조판 스타일](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/static/engraving-style.js), [프리셋](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/static/engraving-presets-v15.js), [글꼴 연결](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/static/music-font.js) |
+| 배포·호환성 | Petaluma 윤곽 데이터, 수정된 OSMD 파일과 라이선스 고지를 저장소에 포함했다. 새로 복제한 저장소에서도 같은 조판 경로를 쓸 수 있다. 기존 프로젝트는 기본 설정으로 열리고 `project.json`의 `schema_version`은 1을 유지한다. | [OSMD 파일](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/static/vendor/opensheetmusicdisplay.min.js), [상태 왕복 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/3d91c3b/tests/test_project_state_roundtrip.mjs) |
+
+확인한 것: 반복 악보의 속성·템포·옥타브 상태를 합성 악보와 Chromium OSMD 조판으로 검사했다. 실연 동기화는 합성 신호와 저장소의 예제 WAV·MIDI, 수동 잠금, 프로젝트 ZIP 왕복으로 확인했다. 조판 모듈·프로젝트 저장 검사, 기존 악보/합성기 회귀 검사, JavaScript 구문과 세 언어의 번역 키, Cloudflare Pages 정적 빌드도 통과했다. 실제 녹음 전곡과 완성 MP4의 눈대중 비교는 이번 검사에 포함하지 않았다.
+
 ## 2026-11-28 — 반복 악보의 음자리표 복원
 
 브라우저에서 반복 악보를 MIDI 연주 순서로 펼칠 때, 두 번째로 돌아간 마디에 이전 구간의 음자리표가 남을 수 있었다. 반복 진입 지점마다 원본 마디의 음자리표를 다시 확인해 필요한 경우에만 넣는다.

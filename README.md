@@ -37,12 +37,14 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 
 ## 사용 흐름
 
-1. MIDI를 올린다. MusicXML도 넣으면 악보와 연주를 맞춘다. MIDI만 넣으면 건반 중심 영상이 된다. 브라우저 전용 모드에서는 정렬 방식(자동·V1·V2-A/B/C)을 고르거나 기존 프로젝트를 다시 분석할 수 있다. 반복 악보를 전개할 때는 반복 진입 지점의 음자리표도 원본에 맞춰 복원한다.
+1. MIDI를 올린다. MusicXML도 넣으면 악보와 연주를 맞춘다. MIDI만 넣으면 건반 중심 영상이 된다. 브라우저 전용 모드에서는 정렬 방식(자동·V1·V2-A/B/C)을 고르거나 기존 프로젝트를 다시 분석할 수 있다. 반복 악보를 전개할 때는 음자리표·조표·박자·템포·옥타브 기호의 상태를 반복 진입 지점에 맞춰 복원한다.
 2. 음원이 없으면 미리보기에서는 Salamander 피아노 샘플을 실시간으로 재생한다. MP4를 만들 때 필요한 오디오는 구간별로 생성한다. 직접 준비한 음원과 배경 이미지도 넣을 수 있다.
-3. 악보 배치, 건반·낙하 노트, 빛 효과, 카메라와 싱크를 조정하며 미리보기를 확인한다. 악보 기호 편집에서는 연결된 글자·기호와 일부 곡선을 옮기거나 숨기고, 곡률과 정렬도 조절할 수 있다. 색상 참고 이미지를 넣으면 대표 색과 악보 디자인 네 가지를 고를 수 있고, 상단 BIT 스위치로 픽셀아트 무대도 볼 수 있다. 악보 편집값과 선택한 색·BIT 설정은 프로젝트 파일에 저장된다. 멜로디 강조 베타의 분석 방식과 발광 강도도 조절할 수 있다.
+3. 직접 녹음한 연주 음원이 있다면 자동 동기화 결과를 확인하고 파형 위에서 기준점을 고칠 수 있다. 악보 배치, 건반·낙하 노트, 빛 효과, 카메라와 싱크를 조정하며 미리보기를 확인한다. 악보 기호 편집에서는 연결된 글자·기호와 일부 곡선을 옮기거나 숨기고, 곡률과 정렬도 조절할 수 있다. 조판 스타일과 선 굵기·재질·발광을 고르거나 디자인 프리셋을 저장할 수 있다. 색상 참고 이미지에서 대표 색을 고르고 상단 BIT 스위치로 픽셀아트 무대도 볼 수 있다. 이 설정은 프로젝트 파일에 저장된다. 멜로디 강조 베타의 분석 방식과 발광 강도도 조절할 수 있다.
 4. 지원 브라우저에서는 WebCodecs로 MP4를 만든다. 시작할 때 현재 출력 설정의 인코더 지원 여부를 다시 확인한다. 로컬 앱에서는 Chromium·FFmpeg 출력도 쓸 수 있다.
 
 화면은 한국어·영어·일본어를 지원한다. MusicXML의 이조 정보와 오선별 발광색도 읽는다. 복잡한 반복기호, 자동 싱크, 브라우저 지원 범위는 [알려진 제한](docs/BROWSER_ONLY_CLOUDFLARE.md#작업하면서-확인한-제약)을 확인하면 된다.
+
+실연 음원 동기화는 원본 MIDI와 오디오를 수정하지 않고 시간 대응점을 저장한다. 자동 분석 뒤 파형 편집기에서 결과를 확인하고 적용하는 방식이다. Petaluma 스타일에 쓰는 글꼴 윤곽 데이터와 수정된 OSMD는 저장소에 함께 넣었다. 사용한 글꼴과 라이브러리의 고지는 각각 `static/PETALUMA-OFL.txt`, `static/vendor/opensheetmusicdisplay.min.js.LICENSE.txt`에 있다.
 
 ## 저장소 구성
 
@@ -61,6 +63,9 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 .venv/bin/python -m pytest -q tests/test_browser_local_store.py
 node tests/test_realtime_salamander.mjs
 node tests/test_parallel_audio_pipeline.mjs
+.venv/bin/python tests/test_musicxml_repeat_state_browser_v11.py
+node tests/test_performance_sync_v1.cjs
+node tests/test_engraving_font_v11.cjs
 .venv/bin/python tests/validate_local_mp4_audio_browser.py
 ```
 
