@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),vm=require('node:vm');
+const r=path.resolve(process.argv[2]||'.'),api=require(path.join(r,'static/cinematic/camera-continuity-v2051.js'));
+const base=t=>100*t,w=800,anchor=.38,origin=20;
+const points=[{time:5,x:100*5+w*anchor-origin,zoom:1.12,timing:-.65,duration:1.3,auto:true},{time:8,x:100*8+w*anchor-origin+30,zoom:1.35,duration:.8,timing:-.6,auto:false,shake:.3}];
+const p=api.build(points,w,anchor,origin,base);assert.equal(p.events.length,2);assert.deepEqual(api.sample(p,0),{scale:1,shift:0,x:0,y:0});assert.deepEqual(api.sample(p,100),{scale:1,shift:0,x:0,y:0});
+for(const e of p.events){for(const t of [e.start,e.peak,e.end]){const h=1e-5;assert(Math.abs(api.envelope(e,t+h)-api.envelope(e,t-h))<1e-7);assert(Math.abs(api.envelope(e,t+h)-2*api.envelope(e,t)+api.envelope(e,t-h))<1e-7);}}
+const one=api.build([points[0]],w,anchor,origin,base);assert(Math.abs(api.sample(one,one.events[0].peak).scale-1.12)<1e-10);assert.equal(api.sample(one,one.events[0].peak).shift,0);
+const sameTime=api.build([{...points[0],time:8,timing:-.6,zoom:1.6},{...points[1],zoom:1.2}],w,anchor,origin,base);assert(Math.abs(api.sample(sameTime,sameTime.events[1].peak).scale-1.2)<1e-10);
+const cap=api.build([points[0]],w,anchor,origin,base,[{audio:5,noteX:base(5)+790-origin}]);assert.equal(cap.events[0].zoom,1);
+const times=Array.from({length:2000},(_,i)=>i/100),samples=times.map(t=>api.sample(p,t));assert.deepEqual(times.slice().reverse().map(t=>api.sample(p,t)),samples.slice().reverse());assert(samples.every(x=>x.scale>=1&&x.scale<=1.6&&Math.abs(x.shift)<=w*.025&&Math.abs(x.x)<=1.8));
+const ctx={window:{},console};vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(r,'static/studio-scene.js'),'utf8'),ctx);for(const mode of ['follow','cinematic','points','fixed','smooth-flow','continuous-points'])assert.equal(ctx.window.ScoreStudio.normalize({cameraMode:mode}).cameraMode,mode);
+for(const name of ['index','render']){const s=fs.readFileSync(path.join(r,'static',name+'.html'),'utf8');assert(s.indexOf('smooth-camera-v202.js')<s.indexOf('camera-continuity-v2051.js'));assert(s.indexOf('camera-continuity-v2051.js')<s.indexOf('score-core.js'));}const app=fs.readFileSync(path.join(r,'static/app.js'),'utf8');assert(app.includes("selectedCameraPoint=added[0].key;$('cameraMode').value=preferredPointMode2051()"));assert(app.includes('writeCameraPoints([...existing,...added])'));
+console.log('PASS: C2 shot envelope boundaries, no overlay outside shot, overlapping manual priority, bounded zoom/shift, conservative attack cap, deterministic lookup, shared mode and scripts');

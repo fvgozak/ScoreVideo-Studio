@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+global.opensheetmusicdisplay={AccidentalEnum:{NONE:2}};
+const A=require('../static/cinematic/musical-structure-v201.js');
+const fr=x=>({RealValue:x/4});
+const note=(pitch,d=1,extra={})=>({Pitch:{getHalfTone:()=>pitch,Accidental:2},Length:fr(d),isRest:()=>false,...extra});
+const voice={};const entry=(t,notes)=>({Timestamp:fr(t),StaffEntries:[{VoiceEntries:[{Timestamp:fr(t),Notes:notes,ParentVoice:voice}]}]});
+const measure=(i,entries)=>({MeasureNumberXML:i===0?'0':'7a',AbsoluteTimestamp:fr(i*4),Duration:fr(4),VerticalSourceStaffEntryContainers:entries,TempoInBPM:i===0?120:90});
+const m0=measure(0,[entry(0,[note(48),note(52),note(55),note(50,0,{IsGraceNote:true}),note(60,1,{PrintObject:false})]),entry(1,[{isRest:()=>true,Length:fr(3)}])]);
+const m1=measure(1,[entry(1,[note(60,3)])]);
+const f={osmd:{Sheet:{SourceMeasures:[m0,m1]},GraphicSheet:{MeasureList:[[m0,m1].map(m=>({parentSourceMeasure:m,PositionAndShape:{Size:{width:20}}}))]}},measureStarts:[{index:0,audio:-.5},{index:1,audio:2}],noteTriggers:[{beat:0,velocity:70},{beat:0,velocity:90},{beat:5,velocity:60},{beat:8,velocity:60}],scoreBeatToMidi:b=>b*.5,midiToAudio:t=>t+.5};
+const a=A.analyzeFollower(f);assert.equal(a.summary.writtenNotes,5);assert.equal(a.measures[0].written.onsets,1);assert.equal(a.measures[0].written.maxSimultaneousWrittenNotes,3);assert.equal(a.measures[0].written.graceNotes,1);assert.equal(a.measures[0].written.hiddenNotes,1);assert.equal(a.measures[0].written.accidentalCandidates,0);assert.equal(a.measures[0].written.silentRatio,.75);assert.equal(a.measures[0].performance.velocityMean,80);assert.equal(a.measures[0].timing.duration,2.5);assert.equal(a.measures[1].number,'7a');assert.equal(a.measures[1].timing.audioEnd,4.5);assert.equal(a.summary.unassignedAttacks,1);assert.equal(a.summary.phraseCandidates,1);assert.equal(a.status,'partial');assert.equal(A.table(a).length,2);
+const repeated=A.analyzeFollower({...f,measureStarts:[...f.measureStarts,{index:0,audio:4}]});assert.equal(repeated.summary.timedMeasures,0);assert.ok(repeated.warnings.some(x=>x.includes('Repeated')));
+const missing=A.analyzeFollower({...f,measureStarts:[{index:0,audio:0}]});assert.equal(missing.summary.timedMeasures,0);assert.equal(missing.measures[1].timing.audioStart,null);
+const held=measure(0,[entry(0,[note(48,4)])]);const h=A.analyzeFollower({...f,osmd:{Sheet:{SourceMeasures:[held]}}});assert.equal(h.measures[0].written.silentRatio,0);assert.equal(h.measures[0].written.trailingSilentBeats,0);
+assert.throws(()=>A.analyzeFollower({}),/Load/);console.log('PASS: chord, grace, hidden notes, rests, held note, tempo, labels, offset, missing/repeated timing, unassigned attacks, report table');

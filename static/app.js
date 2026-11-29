@@ -329,6 +329,8 @@
  function cameraPointStoreKey(){return project?`scorevideo_camera_points_${project.id}`:'';}
  function readCameraPoints(){try{const raw=JSON.parse(localStorage.getItem(cameraPointStoreKey())||'[]');return Array.isArray(raw)?raw.slice(0,500):[];}catch(_){return[];}}
  let selectedCameraPoint='',cameraPointPicking=false;
+ const pointCameraMode2051=()=>['points','continuous-points'].includes($('cameraMode').value);
+ const preferredPointMode2051=()=>stage?.follower?.scrollMode==='horizontal'?'continuous-points':'points';
  function writeCameraPoints(points){if(!project)return;localStorage.setItem(cameraPointStoreKey(),JSON.stringify(points.slice(0,500)));stage?.setCameraPoints(points);renderCameraPointList();saveSettings();}
  function noteName(pitch){const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];return `${names[((pitch%12)+12)%12]}${Math.floor(pitch/12)-1}`;}
  function renderCameraPointList(){
@@ -340,8 +342,8 @@
    stage?.follower?.setCameraPointPicking(cameraPointPicking);
  }
  function syncCameraPointControls(){const p=readCameraPoints().find(x=>x.key===selectedCameraPoint);if(!p)return;for(const [id,key] of [['cameraPointZoom','zoom'],['cameraPointDuration','duration'],['cameraPointShake','shake'],['cameraPointTiming','timing']])$(id).value=String(p[key]??({zoom:1.3,duration:1.6,shake:0,timing:-.6}[key]));$('cameraPointZoomVal').textContent=`${Math.round(Number(p.zoom||1.3)*100)}%`;$('cameraPointDurationVal').textContent=`${Number(p.duration||1.6).toFixed(1)}초`;$('cameraPointShakeVal').textContent=`${Math.round(Number(p.shake||0)*100)}%`;const timing=Number.isFinite(Number(p.timing))?Number(p.timing):-.6;$('cameraPointTimingVal').textContent=timing<0?`${Math.abs(timing).toFixed(2)}초 먼저`:`${timing.toFixed(2)}초 뒤`;}
- window.ScoreCameraPointEditor={active:()=>cameraPointPicking&&!renderUiActive,add(data){if(renderUiActive)return;const points=readCameraPoints();let point=points.find(p=>p.key===data.key);if(!point){point={key:data.key,measure:data.measure,pitch:data.pitch,beat:data.beat,zoom:1.3,duration:1.6,shake:0,timing:-.6};points.push(point);}selectedCameraPoint=point.key;writeCameraPoints(points);if($('cameraMode').value!=='points'){$('cameraMode').value='points';if(stage?.follower)stage.follower.cameraMode='points';queueApply();}syncCameraPointControls();if(Number.isFinite(data.time))seekTo(data.time);}};
- $('cameraPointModeToggle').addEventListener('click',()=>{cameraPointPicking=!cameraPointPicking;if(cameraPointPicking&&$('cameraMode').value!=='points'){$('cameraMode').value='points';queueApply();}renderCameraPointList();});
+ window.ScoreCameraPointEditor={active:()=>cameraPointPicking&&!renderUiActive,add(data){if(renderUiActive)return;const points=readCameraPoints();let point=points.find(p=>p.key===data.key);if(!point){point={key:data.key,measure:data.measure,pitch:data.pitch,beat:data.beat,zoom:1.3,duration:1.6,shake:0,timing:-.6};points.push(point);}selectedCameraPoint=point.key;writeCameraPoints(points);if(!pointCameraMode2051()){$('cameraMode').value=preferredPointMode2051();if(stage?.follower)stage.follower.cameraMode=$('cameraMode').value;queueApply();}syncCameraPointControls();if(Number.isFinite(data.time))seekTo(data.time);}};
+ $('cameraPointModeToggle').addEventListener('click',()=>{cameraPointPicking=!cameraPointPicking;if(cameraPointPicking&&!pointCameraMode2051()){$('cameraMode').value=preferredPointMode2051();queueApply();}renderCameraPointList();});
  $('cameraPointAuto').addEventListener('click',()=>{
    const notes=stage?.follower?.noteTriggers||[];
    if(project?.has_score===false||!notes.length){$('cameraAutoStatus').textContent='MusicXML 악보와 MIDI를 불러온 뒤 사용할 수 있습니다.';return;}
@@ -349,15 +351,44 @@
    const suggested=window.ScoreCameraAuto.suggest(notes,{duration:project.audio_duration_sec,existing:manual});
    if(!suggested.length){$('cameraAutoStatus').textContent='이 곡에서 자동 포인트를 찾지 못했습니다. 음표를 직접 선택해 주세요.';return;}
    cameraPointPicking=false;selectedCameraPoint=suggested[0].key;
-   $('cameraMode').value='points';
+   if(!pointCameraMode2051())$('cameraMode').value=preferredPointMode2051();
    writeCameraPoints([...manual,...suggested]);syncCameraPointControls();queueApply();
    $('cameraAutoStatus').textContent=`${suggested.length}개 자동 포인트를 만들었습니다. 수동 ${manual.length}개는 유지하고, 이전 자동 포인트만 새로 제안했습니다.`;
+ });
+ // SCOREMOTION_PHRASE_DIRECTION_V205: explicit draft, then separate opt-in apply.
+ let phraseDraft205=null,phraseBusy205=false;
+ const phraseT205=(k,v={})=>{const id='phrase205.'+k;return window.ScoreI18n.t(id,v);};
+ const phraseStatus205=(k,v={})=>{$('phraseDirectionStatus').textContent=phraseT205(k,v);};
+ function clearPhrase205(){phraseDraft205=null;$('phraseDirectionApply').disabled=true;$('phraseDirectionStatus').textContent='';}
+ function phraseBlocked205(){return !project||project.has_score===false||!stage?.follower?.noteTriggers?.length||renderUiActive||offlineActive||!!webmRecorder||performanceBusy;}
+ function phraseCompute205(){if(phraseBlocked205())throw Error('No ready score or busy');return window.ScorePhraseDirectionV205.fromFollower(stage.follower,{duration:project.audio_duration_sec,existing:readCameraPoints()});}
+ function phraseSignature205(result){return JSON.stringify([readCameraPoints(),result.status,result.reason,result.candidates,result.draft]);}
+ window.ScorePhraseEditorV205={report:phraseCompute205,save(){const result=phraseCompute205(),url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='scoremotion-phrase-v205-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}};
+ $('phraseDirectionAnalyze').addEventListener('click',async()=>{
+   if(phraseBusy205)return;clearPhrase205();phraseBusy205=true;$('phraseDirectionAnalyze').disabled=true;
+   try{await applySerial;const result=phraseCompute205();if(result.status!=='ok'){phraseStatus205('blocked');return;}
+     phraseDraft205={project,follower:stage.follower,revision,signature:phraseSignature205(result)};
+     const preview=result.draft.map(p=>`${p.measure}: ${phraseT205(p.kind)}`).join(' · ');
+     phraseStatus205('summary',{candidates:result.candidates.length,points:result.draft.length,preview:preview||'—'});
+     $('phraseDirectionApply').disabled=!result.draft.length;
+   }catch(e){phraseStatus205('unavailable');console.warn('[Phrase Direction]',e.message);}
+   finally{phraseBusy205=false;$('phraseDirectionAnalyze').disabled=false;}
+ });
+ $('phraseDirectionApply').addEventListener('click',async()=>{
+   if(phraseBusy205||!phraseDraft205)return;phraseBusy205=true;$('phraseDirectionApply').disabled=true;$('phraseDirectionAnalyze').disabled=true;
+   try{await applySerial;const expected=phraseDraft205;if(!expected||expected.project!==project||expected.follower!==stage?.follower||expected.revision!==revision){clearPhrase205();phraseStatus205('stale');return;}
+     const result=phraseCompute205();if(expected.signature!==phraseSignature205(result)){clearPhrase205();phraseStatus205('stale');return;}
+     const added=window.ScorePhraseDirectionV205.toPoints(result),existing=readCameraPoints();if(!added.length||existing.length+added.length>500){clearPhrase205();phraseStatus205('blocked');return;}
+     cameraPointPicking=false;selectedCameraPoint=added[0].key;$('cameraMode').value=preferredPointMode2051();
+     writeCameraPoints([...existing,...added]);syncCameraPointControls();queueApply();clearPhrase205();phraseStatus205('applied',{count:added.length,existing:existing.length});
+   }catch(e){clearPhrase205();phraseStatus205('unavailable');console.warn('[Phrase Direction]',e.message);}
+   finally{phraseBusy205=false;$('phraseDirectionAnalyze').disabled=false;}
  });
  $('cameraPointAtPlayhead').addEventListener('click',()=>{const notes=stage?.follower?.noteTriggers||[],time=Number(previewTime())||0;let best=null,distance=Infinity;for(const note of notes){const d=Math.abs(note.audio-time);if(d<distance){best=note;distance=d;}}if(!best||distance>.6){message('현재 위치 근처에서 음표를 찾지 못했습니다. 재생 위치를 음표 가까이 옮겨 주세요.',true);return;}const chord=notes.filter(n=>Math.abs(n.audio-best.audio)<.055&&n.systemKey===best.systemKey);const target=chord.reduce((top,n)=>(Number(n.pitch)>Number(top.pitch)?n:top),best);window.ScoreCameraPointEditor.add({key:target.scoreKey,time:target.audio,beat:target.beat,pitch:target.pitch,measure:target.measure});});
  for(const [id,key] of [['cameraPointZoom','zoom'],['cameraPointDuration','duration'],['cameraPointShake','shake'],['cameraPointTiming','timing']])$(id).addEventListener('input',()=>{const points=readCameraPoints(),p=points.find(x=>x.key===selectedCameraPoint);if(!p)return;p[key]=Number($(id).value);p.auto=false;writeCameraPoints(points);syncCameraPointControls();});
  $('cameraPointRemove').addEventListener('click',()=>{const removed=selectedCameraPoint;selectedCameraPoint='';writeCameraPoints(readCameraPoints().filter(p=>p.key!==removed));});
  $('cameraPointClear').addEventListener('click',()=>{selectedCameraPoint='';writeCameraPoints([]);});
- $('cameraMode').addEventListener('change',()=>{if($('cameraMode').value!=='points'){cameraPointPicking=false;renderCameraPointList();}});
+ $('cameraMode').addEventListener('change',()=>{if(!pointCameraMode2051()){cameraPointPicking=false;renderCameraPointList();}});
  function selectedLightStops(preset,kind='score'){
    const stops=window.ScoreFxGroups?.getLightStops?.(preset,kind)||window.ScoreFxGroups?.harmonicStops?.[preset];
    return Array.isArray(stops)?[...stops]:null;
@@ -619,7 +650,7 @@
    $('transitionTimeVal').textContent=`${$('transitionTime').value}초`;
    $('backgroundTrack').style.background=`linear-gradient(90deg,${$('sceneStartColor').value},${$('sceneEndColor').value})`;
    $('trailOptions').hidden=$('fxMode').value!=='trail';
-   $('cameraPointTools').hidden=$('cameraMode').value!=='points';
+   $('cameraPointTools').hidden=!pointCameraMode2051();
    window.ScoreWorkspaceUi?.syncCards();
  }
  function resizePreview(){
@@ -1133,7 +1164,7 @@
    ++backgroundSerial;pendingBackgroundFile=null;
    window.ScoreVisualEditor?.setEditing(false);
    $('scoreEditOverlay').hidden=true;
-   project=meta;++paletteSerial;$('paletteResults').hidden=true;window.ScoreFxGroups?.setPaletteProject?.(meta.id);window.ScoreStaffColors?.setProject(meta);window.ScoreMelodyHighlight?.setProject?.(meta.id);
+   project=meta;clearPhrase205();++paletteSerial;$('paletteResults').hidden=true;window.ScoreFxGroups?.setPaletteProject?.(meta.id);window.ScoreStaffColors?.setProject(meta);window.ScoreMelodyHighlight?.setProject?.(meta.id);
    if(meta.has_score!==false&&!meta.staff_groups?.length)await window.ScoreStaffColors?.recoverCatalog?.(meta);
    mp4MeasuredFps=0;experimentalOptIn=false;$('downloadName').value='';selectedCameraPoint='';cameraPointPicking=false;renderCameraPointList();refreshVideoPresets($('videoPresetSelect').value);pausePreview();if(liveSampler){await liveSampler.dispose();liveSampler=null;}
    for(const [id,value] of Object.entries(meta.effect_settings||{})){
@@ -1572,7 +1603,7 @@
    if(project.sync?.user_locks?.length&&!confirm(pt('clearConfirm')))return;
    performanceProposal=null;performanceUndo=null;const target=project;performanceBusy=true;refreshPerformance();
    try{const r=await fetch(`/api/projects/${target.id}/auto-sync`,{method:'DELETE'});if(!r.ok)throw Error('초기화 실패');
-     if(project!==target)return;project.sync=null;if(activeProjectState?.timeline?.synchronization){activeProjectState.timeline.synchronization.user_locks=[];activeProjectState.timeline.synchronization.review_state='valid';}stage?.setSync(null);schedulePortableAutosave();syncInfo();refreshPerformance();message('싱크 초기화됨.');
+     if(project!==target)return;project.sync=null;if(activeProjectState?.timeline?.synchronization){activeProjectState.timeline.synchronization.user_locks=[];activeProjectState.timeline.synchronization.review_state='valid';}stage?.setSync(null);if(stage?._spatialTimingDirty)queueApply();schedulePortableAutosave();syncInfo();refreshPerformance();message('싱크 초기화됨.');
    }catch(e){message(e.message,true);}finally{performanceBusy=false;refreshPerformance();schedulePortableAutosave();}
  });
  function duration(){return liveSampler?liveSampler.duration:(Number.isFinite(audio.duration)?audio.duration:(Number(project?.audio_duration_sec)||0));}

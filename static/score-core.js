@@ -270,6 +270,8 @@
       return events;
     }
     rebuildAudioAxis(){
+      window.ScoreCameraContinuityV2051?.invalidate(this);
+      window.ScoreSmoothCameraV202?.invalidate(this); // SCOREMOTION_SMOOTH_CAMERA_V202
       this.audioTimestamps=this.timestamps.map(t=>this.midiToAudio(t));
       this.lines.forEach(l=>l.audio=this.midiToAudio(l.midi));
       this.positions.forEach(p=>p.audio=this.midiToAudio(p.midi));
@@ -619,7 +621,10 @@
       const renderNotation=()=>{
       if(window.ScoreEditor?.render)window.ScoreEditor.render(this.osmd);else this.osmd.render();
       };
-      if(window.ScoreMusicFont)window.ScoreMusicFont.render(this.effects.notationStyle,renderNotation);else renderNotation();
+      const renderStyledNotation=()=>{if(window.ScoreMusicFont)window.ScoreMusicFont.render(this.effects.notationStyle,renderNotation);else renderNotation();};
+      renderStyledNotation();
+      // SCOREMOTION_SPATIAL_LAYOUT_V204: finish native re-engraving before any geometry mapping or editing.
+      window.ScoreSpatialLayoutV204.apply(this,renderStyledNotation);
       window.ScoreEngravingStyle?.apply(this.container,this.effects.notationStyle);
       window.ScoreEngravingStyle?.applyStrokes(this.container,this.effects.notationStyle,this.effects.engravingStrokes);
       window.ScoreEngravingStyle?.applyMaterial(this.container,this.effects.engravingMaterial);
@@ -669,6 +674,7 @@
 
       this._initialContainerBox=null;
       const viewportRect=this.viewport.getBoundingClientRect();
+      this._continuityOriginX=(this.container.getBoundingClientRect().left-viewportRect.left)/(viewportRect.width/this.viewport.clientWidth||1)+this.viewport.scrollLeft;
       let lastY=-Infinity,lastMeasureIndex=null;
       for(let i=0;i<100000 && !cursor.iterator.EndReached;i++){
         const stamp=cursor.iterator.currentTimeStamp;
@@ -900,6 +906,7 @@
         const note=byKey.get(point.key);if(!note)return null;
         return Number.isFinite(note.noteX)&&Number.isFinite(note.noteY)?{...point,time:note.audio,x:note.noteX,y:note.noteY,beat:note.beat,pitch:note.pitch,measure:note.measure,systemKey:note.systemKey}:null;
       }).filter(Boolean).sort((a,b)=>a.time-b.time);
+      window.ScoreCameraContinuityV2051?.invalidate(this);
       this.buildCameraShots();
     }
     buildCameraShots(){
@@ -1047,6 +1054,22 @@
     // Music score stays one vertically scrollable document. Scroll movement is
     // interpolated around system transitions (not page flips).
     scrollAt(t){
+      // SCOREMOTION_CAMERA_CONTINUITY_V2051 — preserve moving base; zoom around screen anchor.
+      if(this.cameraMode==='continuous-points'&&this.scrollMode==='horizontal'&&window.ScoreCameraContinuityV2051){
+        const w=this.viewport.clientWidth,content=Math.max(this.cameraBaseWidth||0,w),anchor=clamp(Number(this.effects.scorePositionX??38)/100,.05,.95);
+        const p=window.ScoreCameraContinuityV2051.pose(this,t,w,content,anchor);
+        if(p){
+          const ox=this.container.offsetLeft||0,oy=this.container.offsetTop||0;
+          this.cameraScale=p.scale;this.cameraPivotX=p.pivotX;this.cameraPivotY=this.viewport.clientHeight*.5;
+          this.container.style.transformOrigin=`${(p.pivotX-ox).toFixed(4)}px ${(this.cameraPivotY-oy).toFixed(4)}px`;
+          this.container.style.transform=p.scale!==1||p.x||p.y?`translate(${p.x.toFixed(4)}px,${p.y.toFixed(4)}px) scale(${p.scale.toFixed(6)})`:'';
+          if(this.cameraSpacer&&this.cameraBaseWidth&&this.cameraBaseHeight){
+            this.cameraSpacer.style.width=Math.ceil(this.cameraBaseWidth*p.scale)+'px';
+            this.cameraSpacer.style.height=Math.ceil(this.cameraBaseHeight*p.scale)+'px';
+          }
+          this.viewport.scrollLeft=p.scroll;this.viewport.scrollTop=0;return;
+        }
+      }
       const {pulse,cursor,scale}=this.updateDynamicCamera(t);
       if(this.cameraMode==='fixed')return;
       const dynamic=this.cameraMode==='points'||this.cameraMode==='dynamic';
@@ -1065,7 +1088,7 @@
         const anchor=this.cameraMode==='cinematic'?clamp(anchorBase+.016*Math.sin(t*.13),.05,.95):anchorBase;
         this.viewport.scrollLeft=dynamic&&cursor
           ?clamp(screenX(cursor.x)-this.viewport.clientWidth*clamp(anchorBase,.32,.48),0,Math.max(maxX,contentWidth-this.viewport.clientWidth))
-          :ScoreFollower.cameraX(t,this.positions,this.viewport.clientWidth,contentWidth,anchor);
+          :((this.cameraMode==='smooth-flow' ? window.ScoreSmoothCameraV202?.scroll(this,t,this.viewport.clientWidth,contentWidth,anchor,ScoreFollower.cursorAt(t,this.positions,this.effects.cursorMotion)?.x) : null) ?? ScoreFollower.cameraX(t,this.positions,this.viewport.clientWidth,contentWidth,anchor));
         this.viewport.scrollTop=0;
         return;
       }

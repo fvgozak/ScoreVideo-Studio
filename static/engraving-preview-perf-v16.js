@@ -119,7 +119,7 @@
    return stage?.follower&&stage.container&&stage.settings?.scoreVisible!==false&&stage.meta?.has_score!==false&&
      // Drawing changes clip-path only; getBBox() is the unclipped SVG geometry.
      // Never infer bounds from the visible/clipped pixels.
-     !['points','dynamic'].includes(stage.follower.cameraMode||stage.settings?.scene?.cameraMode);
+     !['points','dynamic','continuous-points'].includes(stage.follower.cameraMode||stage.settings?.scene?.cameraMode);
  }
  function optimize(stage){
    if(!enabled){if(state)clear('disabled');else stats.reason='disabled';return;}

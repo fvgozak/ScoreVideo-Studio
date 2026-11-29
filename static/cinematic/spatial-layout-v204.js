@@ -1,0 +1,34 @@
+/* ScoreMotion V2.0.4 — opt-in native, expansion-only engraving. */
+(function(root){'use strict';
+const VERSION='2.0.4', profiles=Object.freeze({'cinematic-balanced':.5,'continuous-flow':.85}), finite=Number.isFinite, EPS=.02, budget=.12,maxFactor=1.5;
+const reports=new WeakMap();
+const isAdaptive=p=>Object.prototype.hasOwnProperty.call(profiles,p);
+function stats(v){const mean=v.reduce((s,x)=>s+x,0)/v.length;return {mean,cv:Math.sqrt(v.reduce((s,x)=>s+(x-mean)**2,0)/v.length)/mean,min:Math.min(...v),max:Math.max(...v)};}
+function plan(rows,strength){if(!finite(strength)||strength<0||strength>1||!rows.length||rows.some(r=>![r.width,r.min,r.seconds,r.factor].every(x=>finite(x)&&x>0)))throw Error('Invalid measure geometry or timing');const total=rows.reduce((s,r)=>s+r.width,0),time=rows.reduce((s,r)=>s+r.seconds,0),speed=total/time;const extras=rows.map(r=>Math.min(r.min*(maxFactor-1),strength*Math.max(0,speed*r.seconds-r.width)));const sum=extras.reduce((s,x)=>s+x,0),scale=sum?Math.min(1,total*budget/sum):1;return rows.map((r,i)=>({...r,targetWidth:r.width+extras[i]*scale,newFactor:r.factor*(1+extras[i]*scale/r.min)}));}
+function geometry(o){const src=o.Sheet?.SourceMeasures, rows=o.GraphicSheet?.MeasureList;if(!Array.isArray(src)||!Array.isArray(rows)||!src.length||src.length>10000)throw Error('Unsupported measure model');const map=new Map();for(const row of rows)for(const g of row){if(!g?.parentSourceMeasure||g.IsExtraGraphicalMeasure||g.isVisible?.()===false)continue;const a=map.get(g.parentSourceMeasure)||[];a.push(g);map.set(g.parentSourceMeasure,a);}return src.map((m,i)=>{const a=map.get(m)||[],w=a.map(g=>g.PositionAndShape.Size.width),mins=a.map(g=>g.minimumStaffEntriesWidth),x=a.map(g=>g.PositionAndShape.AbsolutePosition.x);if(!a.length||!w.every(finite)||!mins.every(finite)||!x.every(finite))throw Error('Incomplete measure geometry '+(i+1));return {index:i,number:String(m.MeasureNumberXML??m.MeasureNumber??i+1),beat:m.AbsoluteTimestamp.RealValue*4,beats:m.Duration.RealValue*4,factor:m.WidthFactor,width:Math.max(...w),min:Math.max(...mins),staffCount:a.length,xSpread:Math.max(...x)-Math.min(...x),widthSpread:Math.max(...w)-Math.min(...w)};});}
+function timing(f,rows){const monotone=(a,k,v)=>!a?.length||a.every((x,i)=>finite(x[k])&&finite(x[v])&&(!i||(x[k]>a[i-1][k]&&x[v]>a[i-1][v])));if(!monotone(f.scoreAnchors,'beat','second')||!monotone(f.sync?.anchors,'midi','audio')||(!f.scoreAnchors?.length&&!f.tempoMap?.length))throw Error('Non-monotonic or missing timing axis');return rows.map((r,i)=>{const end=r.beat+r.beats;if(!finite(r.beat)||!finite(r.beats)||r.beats<=0||(i&&Math.abs(r.beat-(rows[i-1].beat+rows[i-1].beats))>1e-5))throw Error('Non-contiguous written measure axis');const a=f.midiToAudio(f.scoreBeatToMidi(r.beat)),b=f.midiToAudio(f.scoreBeatToMidi(end));if(!finite(a)||!finite(b)||b-a<=1e-5)throw Error('Invalid mapped duration');return {...r,seconds:b-a};});}
+function inventory(host){const roles=['vf-notehead','vf-stem','vf-beam','vf-clef','vf-rest','vf-timesignature','vf-keysignature','osmd-slur','vf-tie','score-editor-pedal'];return roles.map(k=>host.querySelectorAll('.'+k).length);}
+function systems(o){return (o.GraphicSheet?.MusicPages||[]).flatMap(p=>p.MusicSystems||[]).length;}
+function apply(f,render){const preset=f.effects?.scoreSpacingPreset;const report={version:VERSION,preset,status:'inactive',layout:f.scrollMode};reports.set(f,report);if(!isAdaptive(preset))return report;if(f.scrollMode!=='horizontal'){report.reason='singleline-only';return report;}
+ const start=performance.now(),o=f.osmd;let src=null,original=null,modified=false;try{
+ if(systems(o)!==1)throw Error('Single system required');
+ // Native repeat traversal is not reconstructed by the written-beat axis.
+ if((o.Sheet?.Repetitions||[]).some(r=>r.virtualOverallRepetition!==true))throw Error('Repeat traversal unsupported');
+ const rows=timing(f,geometry(o));if(rows.some(r=>r.xSpread>EPS||r.widthSpread>EPS))throw Error('Baseline staff geometry mismatch');
+ let p=plan(rows,profiles[preset]);const total=rows.reduce((s,r)=>s+r.width,0);report.before=stats(rows.map(r=>r.width/r.seconds));report.totalWidth=total;report.measures=rows.length;
+ if(p.every((r,i)=>Math.abs(r.newFactor-rows[i].factor)<1e-10)){report.status='unchanged';report.after=report.before;report.growth=0;return report;}
+ const counts=inventory(f.container);src=o.Sheet.SourceMeasures;original=src.map(m=>m.WidthFactor);modified=true;for(let i=0;i<src.length;i++)src[i].WidthFactor=p[i].newFactor;
+ render();let a=geometry(o),growth=a.reduce((s,r)=>s+r.width,0)/total-1;
+ // WidthFactor is not a linear width multiplier. Retry once with a smaller increment.
+ if(growth>budget+1e-4&&finite(growth)&&a.length===rows.length){report.initialGrowth=growth;const scale=.9*budget/growth;p=p.map((r,i)=>({...r,targetWidth:rows[i].width+(r.targetWidth-rows[i].width)*scale,newFactor:original[i]+(r.newFactor-original[i])*scale}));for(let i=0;i<src.length;i++)src[i].WidthFactor=p[i].newFactor;render();a=geometry(o);growth=a.reduce((s,r)=>s+r.width,0)/total-1;}
+ const after=stats(a.map((r,i)=>r.width/rows[i].seconds));report.attemptedGrowth=growth;
+ if(systems(o)!==1||a.length!==rows.length||a.some((r,i)=>r.width<rows[i].width-EPS||r.staffCount!==rows[i].staffCount||r.xSpread>EPS||r.widthSpread>EPS||Math.abs(r.factor-p[i].newFactor)>1e-8))throw Error('Native layout geometry guard');
+ if(JSON.stringify(counts)!==JSON.stringify(inventory(f.container)))throw Error('Notation inventory changed');
+ if(growth>budget+1e-4||after.cv>report.before.cv+1e-8)throw Error('Growth or variability guard');
+ report.status='applied';report.after=after;report.growth=growth;report.changedMeasures=a.filter((r,i)=>Math.abs(r.width-rows[i].width)>EPS).length;report.rows=p.map((r,i)=>({number:r.number,seconds:r.seconds,before:r.width,target:r.targetWidth,after:a[i].width,factor:a[i].factor}));
+ }catch(e){if(modified){for(let i=0;i<src.length;i++)src[i].WidthFactor=original[i];render();}report.status='fallback';report.reason=String(e?.message||e);}
+ finally{report.elapsedMs=performance.now()-start;}return report;}
+function report(f){f=f||root.__scoreVideoDebug?.getStage?.()?.follower;const r=f&&reports.get(f);return r?JSON.parse(JSON.stringify(r)):{version:VERSION,status:'inactive',reason:'Load a score first'};}
+function save(f){const url=URL.createObjectURL(new Blob([JSON.stringify(report(f),null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='scoremotion-spatial-v204-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+const api={isAdaptive,plan,geometry,timing,apply,report,save};root.ScoreSpatialLayoutV204=Object.freeze(api);if(typeof module!=='undefined')module.exports=api;
+})(typeof window==='undefined'?globalThis:window);

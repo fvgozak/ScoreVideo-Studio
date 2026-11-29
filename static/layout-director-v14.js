@@ -3,6 +3,8 @@
 'use strict';
 const profiles=Object.freeze({
  original:Object.freeze({}),
+ 'cinematic-balanced':Object.freeze({}),
+ 'continuous-flow':Object.freeze({}),
  compact:Object.freeze({VoiceSpacingMultiplierVexflow:.88,VoiceSpacingAddendVexflow:.85,StaffDistance:.9,BetweenStaffDistance:.9,MinimumStaffLineDistance:1}),
  spacious:Object.freeze({VoiceSpacingMultiplierVexflow:1.20,VoiceSpacingAddendVexflow:1.20,StaffDistance:1.22,BetweenStaffDistance:1.22,MinimumStaffLineDistance:1.4})
 });

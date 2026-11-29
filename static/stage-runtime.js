@@ -77,7 +77,7 @@
        marginBottomPercent:clamp(number(s.score_margin_bottom,9),0,45),
        panelColor:hex(s.score_panel_color,'#0c1120'),panelOpacity:clamp(number(s.score_panel_opacity,0),0,1)},
      cameraPoints:(Array.isArray(s.camera_points)?s.camera_points:[]).slice(0,500).map(p=>({
-       key:String(p?.key||'').slice(0,80),zoom:clamp(number(p?.zoom,1.3),1.05,1.6),
+       key:String(p?.key||'').slice(0,80),auto:p?.auto===true,zoom:clamp(number(p?.zoom,1.3),1.05,1.6),
        duration:clamp(number(p?.duration,1.6),.4,5),shake:clamp(number(p?.shake,0),0,1),timing:clamp(number(p?.timing,-.6),-2,1.5)
      })).filter(p=>p.key),
      // SCOREMOTION_MELODY_BETA_V1: same config in preview and render.html
@@ -258,6 +258,7 @@
        throw error;}
    }
    async load(){
+     this._spatialTimingDirty=false;
      const previous=this.viewport.__scoreFxStage;
      if(previous&&previous!==this){
        previous.scoreGpuEpoch=(previous.scoreGpuEpoch||0)+1;
@@ -369,7 +370,7 @@
    setSettings(settings,{layout=false}={}){
      const next=normalized(settings,this.meta);
      const prev=this.settings;this.settings=next;
-     const changed=layout||JSON.stringify(prev.scene.engravingLuminous)!==JSON.stringify(next.scene.engravingLuminous)||(next.scene.engravingLuminous.strength>0&&prev.effects.glow!==next.effects.glow)||JSON.stringify(prev.scene.engravingMaterial)!==JSON.stringify(next.scene.engravingMaterial)||JSON.stringify(prev.scene.engravingStrokes)!==JSON.stringify(next.scene.engravingStrokes)||(prev.scene.notationStyle!==next.scene.notationStyle&&
+     const changed=layout||this._spatialTimingDirty||JSON.stringify(prev.scene.engravingLuminous)!==JSON.stringify(next.scene.engravingLuminous)||(next.scene.engravingLuminous.strength>0&&prev.effects.glow!==next.effects.glow)||JSON.stringify(prev.scene.engravingMaterial)!==JSON.stringify(next.scene.engravingMaterial)||JSON.stringify(prev.scene.engravingStrokes)!==JSON.stringify(next.scene.engravingStrokes)||(prev.scene.notationStyle!==next.scene.notationStyle&&
        (root.ScoreMusicFont?.isFont(prev.scene.notationStyle)||root.ScoreMusicFont?.isFont(next.scene.notationStyle)||root.ScoreEngravingStyle?.isSketch(prev.scene.notationStyle)||root.ScoreEngravingStyle?.isSketch(next.scene.notationStyle)))||(next.effects.drawScore&&this.follower?.scoreEditorNeedsDrawingRebuild)||JSON.stringify(prev.scoreEdits)!==JSON.stringify(next.scoreEdits)||prev.zoom!==next.zoom||prev.layoutScale!==next.layoutScale||prev.designEdge!==next.designEdge||prev.scrollMode!==next.scrollMode||
        prev.scoreRegion.widthPercent!==next.scoreRegion.widthPercent||
        prev.scoreRegion.xPercent!==next.scoreRegion.xPercent||
@@ -418,7 +419,7 @@
      root.ScoreEditor?.onSeek(this);
    }
    getMeasureStarts(){return this.follower?.measureStarts||[];}
-   setSync(sync){this.meta.sync=sync;if(this.follower){this.follower.setSync(sync);this.piano?.setFollower(this.follower);this.seek(this.time);}}
+   setSync(sync){if(this.meta.sync!==sync||this.follower?.sync!==sync){if(root.ScoreSpatialLayoutV204?.isAdaptive(this.settings.effects.scoreSpacingPreset)&&this.settings.scrollMode==='horizontal')this._spatialTimingDirty=true;}this.meta.sync=sync;if(this.follower){this.follower.setSync(sync);this.piano?.setFollower(this.follower);this.seek(this.time);}}
    setCameraPoints(points){this.settings.cameraPoints=Array.isArray(points)?points:[];this.follower?.setCameraPoints(this.settings.cameraPoints);this.seek(this.time);}
  }
  root.ScoreStage={normalized,Stage};
