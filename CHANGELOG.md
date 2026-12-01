@@ -14,6 +14,18 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-12-02 — 일괄 출력 진단과 Pages 작업 화면
+
+일괄 출력이 멈춘 것처럼 보일 때 어느 단계에서 시간이 걸리는지 확인할 수 있게 했다. 중단·정리 과정이 불확실하면 다음 곡을 시작하지 않도록 대기열도 손봤다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/9c1d013).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| 진행 진단 | 전체·현재 작업 시간, 단계, 완료 프레임 수, 진행 변화가 없는 시간과 브라우저 JS 힙 사용량을 표시한다. 결과 JSON에는 시도별 단계·시간·오류·정리 결과를 남긴다. JS 힙 수치는 GPU나 전체 메모리 사용량을 뜻하지 않는다. | [대기열·진단](https://github.com/fvgozak/ScoreVideo-Studio/blob/9c1d013/static/batch-render-v20713.js), [작업 화면](https://github.com/fvgozak/ScoreVideo-Studio/blob/9c1d013/static/index.html) |
+| 중단·정리 | 작업 중단 요청 뒤 출력 작업이 끝나지 않거나 임시 작업 화면 정리를 확인할 수 없으면 다음 곡으로 넘어가지 않는다. 저장에 실패한 부분 파일도 삭제를 시도하고, 삭제 실패를 별도로 알린다. | [대기열](https://github.com/fvgozak/ScoreVideo-Studio/blob/9c1d013/static/batch-render-v20713.js), [작업 화면 정리](https://github.com/fvgozak/ScoreVideo-Studio/blob/9c1d013/static/app.js) |
+| Cloudflare Pages | 일괄 출력용 작업 화면은 같은 사이트의 iframe으로 연다. 새 정적 빌드에 `X-Frame-Options: SAMEORIGIN` 헤더를 넣고, 이전 빌드의 `DENY` 헤더를 바꾸는 도구를 추가했다. 외부 사이트에서 프레임으로 여는 설정은 추가하지 않았다. | [기본 헤더](https://github.com/fvgozak/ScoreVideo-Studio/blob/9c1d013/deployment/cloudflare/_headers), [정적 빌드](https://github.com/fvgozak/ScoreVideo-Studio/blob/9c1d013/scripts/build_pages_static.py), [기존 헤더 수정](https://github.com/fvgozak/ScoreVideo-Studio/blob/9c1d013/scripts/configure_batch_cloudflare_frame_v207133.py) |
+
+확인한 것: 대기열 진단·재시도·정리 실패 처리, 헤더 수정과 새 체크아웃의 정적 빌드, 세 언어 번역 키 검사가 통과했다. Chromium에서 파일 드롭, 작업 화면 분리, OPFS 파일 저장, 기존 파일명 보호를 확인했다. Chromium 출력 검사는 모의 렌더러를 사용했으며 실제 곡의 연속 MP4 출력은 이번에 확인하지 않았다.
+
 ## 2026-12-01 — 프로젝트 파일 작업과 출력 정리
 
 파일을 넣고 기존 프로젝트를 고치는 흐름을 손봤다. 여러 프로젝트를 차례로 출력하는 기능을 추가했고, 긴 악보를 확대해 출력할 때 SVG를 나누는 경로도 바꿨다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/dec749c).

@@ -35,6 +35,8 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 
 이 빌드에는 예전 FastAPI 프록시가 들어가지 않는다. `scripts/build_cloudflare_local.py` 방식은 별도로 남겨 뒀다. 배포 절차와 제약은 [Cloudflare Pages 안내](docs/BROWSER_ONLY_CLOUDFLARE.md)에 적었다.
 
+새 빌드에는 일괄 출력의 같은 사이트 작업 화면에 필요한 Pages 헤더가 들어간다. 기존 `dist/_headers`를 유지해 재빌드했다면 `X-Frame-Options: DENY`가 남아 있을 수 있다. 그 경우 `python3 scripts/configure_batch_cloudflare_frame_v207133.py --dry-run`으로 확인하고, 같은 명령에서 `--dry-run`을 빼서 헤더를 바꾼 뒤 배포한다.
+
 ## 사용 흐름
 
 1. MIDI를 올린다. MusicXML도 넣으면 악보와 연주를 맞춘다. MIDI만 넣으면 건반 중심 영상이 된다. 브라우저 전용 모드에서는 정렬 방식(자동·V1·V2-A/B/C)을 고르거나 기존 프로젝트를 다시 분석할 수 있다. 반복 악보를 전개할 때는 음자리표·조표·박자·템포·옥타브 기호의 상태를 반복 진입 지점에 맞춰 복원한다.
