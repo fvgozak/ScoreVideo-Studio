@@ -160,7 +160,7 @@
     "palette.schemeHelp": "デザインを選ぶと楽譜・パネル背景・光・鍵盤の色が連動します。パネルの透明度はコントラストに合わせて自動設定され、後から調整できます。",
     "effects.rendererRunning": "GPU エフェクトエンジンを使用中",
     "export.defaultChoice": "標準設定",
-    "export.offlineDescription": "ブラウザーで各フレームを正確な時刻に生成します。4K・60fps は機器とエンコーダーが対応している場合に使用できます。曲全体の書き出しは未検証です。",
+    "export.offlineDescription": "ブラウザーで各フレームを正確な時刻に生成します。書き出しの可否は機器とエンコーダーの対応状況によります。",
     "export.aspectHelp": "縦横比は上のプレビュー操作で設定します。",
     "export.autoQuality": "自動 · 品質優先",
     "export.ffmpegBitrateHelp": "互換 FFmpeg は従来の自動ビットレート設定を使用します。",
@@ -168,14 +168,11 @@
     "export.aspectWidth": "縦横比の幅",
     "export.aspectHeight": "縦横比の高さ",
     "app.title": "ScoreMotion · ワークスペース",
-    "export.highZoomNote": " · 楽譜の拡大率150%以上",
-    "export.experimentalWarning": "{width}×{height} · {fps} fps{zoom} · 曲全体の書き出しは未検証です。失敗またはメモリ不足の場合は互換レンダリングを選んでください。",
     "export.autoProbeRetry": "MP4 開始を押して再確認してください。",
-    "export.localExperimentalWarning": "{width}×{height} · {fps} fps{zoom} · 曲全体の書き出しは未検証です。失敗した場合は解像度または FPS を下げてください。",
     "export.supportChecking": "確認中",
     "export.supportUnavailable": "高速オフライン MP4 は使用できません",
     "export.noAudioFallback": "元の音声がないプロジェクトは従来の FFmpeg 出力を使用します。",
-    "export.verifiedReady": "WebCodecs H.264/AAC · OPFS 対応 · 720p 曲全体の検証済み",
+    "export.supportReady": "WebCodecs H.264/AAC · OPFS 対応確認済み",
     "audio.browserGenerating": "ブラウザーで Salamander ピアノの音声を生成しています...",
     "audio.browserFallback": "ブラウザーで音声を生成できないため、サーバー方式に切り替えます...",
     "audio.fallbackError": "サーバーでの音声生成に失敗しました: HTTP {status}",
@@ -262,10 +259,6 @@
     "projectIO.undone": "以前の原本ファイルに戻しました。",
     "projectIO.undoFailed": "差し替えを元に戻せません: {error}",
     "projectIO.legacyScore": "以前のプロジェクトには元のMXLが残っていないため、変換済みMusicXMLを保存しました。",
-    "bit.toggle": "BIT ピクセルアートモード切替",
-    "bit.pixelSize": "ピクセルサイズ",
-    "bit.error": "BIT プレビューに失敗したため通常モードに戻しました。",
-    "bit.offlineOnly": "BIT モードはブラウザー MP4 出力を使用してください。",
     "scoreEditor.toggle": "楽譜記号を編集",
     "scoreEditor.magnet": "スナップ",
     "scoreEditor.element": "編集する記号",
@@ -489,8 +482,8 @@
     "camera2052.fixed": "Fixed · 固定",
     "camera20531.shake": "衝撃振動",
     "camera20531.help": "連続カメラ：打鍵時に画面全体へ衝撃。ズームのタイミングとは独立。互換モードは従来の揺れを維持。",
-    "camera20531.auto": "低音オクターブ自動衝撃",
-    "camera20531.autoHelp": "シングルラインの Smooth Flow / 連続カメラ：C3 以下の強い低音オクターブで画面全体に衝撃。",
+    "camera20531.auto": "自動インパクト",
+    "camera20531.autoHelp": "演奏 MIDI の打鍵条件に応じて画面全体を揺らします。",
     "camera2055.relay": "Melody Relay · 旋律の受け渡し",
     "camera2054.target": "追跡対象",
     "camera2054.all": "楽譜全体",
@@ -514,9 +507,103 @@
     "composition206.space": "楽譜、タイトル、鍵盤の安全な領域が不足しています。現在の設定を維持します。",
     "composition206.applied": "推奨構図を適用しました · 基本楽譜領域の再検査に合格",
     "composition206.restored": "再配置の検査に失敗したため、直前の設定に戻しました。",
-    "composition206.undone": "直前の構図設定に戻しました。"
+    "composition206.undone": "直前の構図設定に戻しました。",
+    "impact2076.settings": "インパクト設定",
+    "impact2076.trigger": "自動発動音符",
+    "impact2076.octave": "低音オクターブ",
+    "impact2076.bass": "低音単音",
+    "impact2076.chord": "低音和音（3音以上）",
+    "impact2076.any": "すべての強い打鍵",
+    "impact2076.note": "指定音高",
+    "impact2076.pitch": "基準音高（低音上限 / 指定音）",
+    "impact2076.velocity": "強打ベロシティ",
+    "impact2076.relative": "演奏強度に応じてしきい値を補正",
+    "impact2076.style": "振動スタイル（自動・手動）",
+    "impact2076.soft": "Soft · 短く軽く",
+    "impact2076.heavy": "Heavy · 重い衝撃",
+    "impact2076.earthquake": "Earthquake · 遅く大きな振動",
+    "impact2076.strength": "自動インパクト強度（%）",
+    "impact2076.help": "オクターブ・和音は35ms以内、他の構成音は強打基準より10低い値以上。指定音は同じ MIDI 音高のみ発動。手動ポイントは既存の強度を使用します。",
+    "impact2077.list": "指定音の一覧",
+    "impact2077.add": "追加",
+    "impact2077.pick": "鍵盤から選択",
+    "impact2077.done": "選択完了",
+    "impact2077.hint": "鍵盤を押して音を選択してください。",
+    "impact2077.multiHint": "鍵盤で音を追加・削除し、選択完了を押してください。",
+    "impact2077.empty": "指定音なし · 自動インパクトなし",
+    "impact2077.remove": "{note} を削除",
+    "impact2077.unavailable": "プロジェクトを読み込み、鍵盤を表示してから選択してください。",
+    "impact2077.ceiling": "基準音高（低音の上限）",
+    "impact2078.title": "検出されたインパクト",
+    "impact2078.event": "小節 {measure} · {note}",
+    "impact2078.count": "有効 {active} 件 / 検出・追加 {total} 件",
+    "impact2078.off": "自動インパクトを有効にすると一覧が表示されます。",
+    "impact2078.pending": "設定の適用中、または書き出し中…",
+    "impact2078.unmatched": "現在の一覧にない編集 {count} 件を保持中",
+    "impact2078.empty": "検出されたインパクトはありません。",
+    "impact2078.excluded": "除外済み",
+    "impact2078.suppressed": "手動カメラポイントのインパクトが優先されます。",
+    "impact2078.nearby": "＋ 現在位置の音符を選択",
+    "impact2078.noNearby": "現在位置の前後0.25秒に打鍵がありません。",
+    "impact2078.add": "追加",
+    "impact2078.remove": "インパクトを除外",
+    "impact2078.enable": "再度有効にする",
+    "impact2078.deleteAdded": "追加イベントを削除",
+    "impact2078.inherit": "既定のスタイルを継承",
+    "impact2078.style": "個別の振動スタイル",
+    "impact2078.strength": "個別の強度 (%)",
+    "impact2078.duration": "振動の持続時間（秒）",
+    "impact2078.offset": "発動タイミング補正 (ms)",
+    "impact2078.reset": "個別設定をリセット",
+    "impact2078.clear": "個別編集をすべてリセット",
+    "impact2078.confirmClear": "個別の変更・除外・追加をすべて削除しますか？",
+    "impact2078.limit": "編集は種類ごとに最大5,000件です。",
+    "fileDrop.choose": "選択 / ドロップ",
+    "fileDrop.hint": "クリックまたはファイルをドラッグ＆ドロップ",
+    "fileDrop.projectHelp": "プロジェクトを開く、ファイル交換ボタン、または元ファイルの行にドロップしてください。",
+    "fileDrop.unsupported": "ファイル形式が異なります: {file} · 対応形式: {expected}",
+    "fileDrop.single": "一度に1ファイルをドロップしてください。",
+    "fileDrop.empty": "空のファイルです: {file}",
+    "fileDrop.size": "ファイルサイズ超過: {file} · 最大 {limit}",
+    "fileDrop.busy": "処理中または動画出力中はファイルを変更できません。",
+    "fileDrop.failed": "ファイルを追加できません。ファイル選択ボタンを使用してください。",
+    "projectIO.openCard": "プロジェクトを開く",
+    "projectIO.replaceNoProject": "先にプロジェクトを開いてください。",
+    "batch20713.title": "一括レンダリング",
+    "batch20713.close": "閉じる",
+    "batch20713.drop": "プロジェクトファイルをドロップ",
+    "batch20713.dropHelp": "複数の .scoremotion ファイルを追加 · クリックまたはドロップ",
+    "batch20713.folder": "出力フォルダーを選択",
+    "batch20713.progress": "全体の進捗",
+    "batch20713.start": "レンダリング開始 / 再開",
+    "batch20713.pause": "現在の動画の後に一時停止",
+    "batch20713.stop": "処理を中止",
+    "batch20713.retry": "失敗・中止項目を再試行",
+    "batch20713.clear": "リストをクリア",
+    "batch20713.report": "結果レポート",
+    "batch20713.help": "保存済みの設定で1曲ずつ出力します。このタブを開いたままスリープを無効にしてください。",
+    "batch20713.waiting": "待機中",
+    "batch20713.loading": "復元中",
+    "batch20713.rendering": "レンダリング中",
+    "batch20713.saving": "保存中",
+    "batch20713.done": "完了",
+    "batch20713.failed": "失敗",
+    "batch20713.cancelled": "中止",
+    "batch20713.remove": "削除",
+    "batch20713.count": "{done}/{total} 件完了",
+    "batch20713.noFolder": "フォルダー未選択",
+    "batch20713.wrongFormat": "未対応形式 (.scoremotion のみ)",
+    "batch20713.limit": "最大100件まで登録できます。",
+    "batch20713.duplicate": "同じファイルが登録済みです。",
+    "batch20713.workerTimeout": "レンダリング環境の初期化に失敗しました",
+    "batch20713.busy": "他の処理を終了し、ブラウザーモードで実行してください。",
+    "batch20713.unsupported": "フォルダー保存に対応するChromiumブラウザーが必要です。",
+    "batch20713.permission": "出力フォルダーへの書き込み権限が必要です。",
+    "batch20713.pauseRequested": "現在の動画の保存後に一時停止します。",
+    "batch20713.stopRequested": "中止を要求しました。保存中の場合は保存完了後に中止します。"
   },
   "legacy": {
+    "프로젝트 준비 완료 · 미리보기는 실시간 피아노, MP4 출력 시에만 전체 음원을 생성합니다.": "プロジェクトの準備完了 · プレビューはリアルタイムのピアノ再生を使用し、MP4 書き出し時のみ全編の音源を生成します。",
     " (저장 공간 부족)": " (out of storage)",
     " HEX 값": " HEX value",
     " · 150% 이상 악보 확대": " · score zoom at or above 150%",
@@ -1304,7 +1391,7 @@
     {
       "id": "score_percent",
       "pattern": "^악보/MIDI 음표 매칭 (.+)%$",
-      "template": "Score/MIDI note match $1%"
+      "template": "楽譜/MIDI 音符照合 $1%"
     },
     {
       "id": "render_repeat_expanded",
@@ -1384,7 +1471,7 @@
     {
       "id": "sync_more",
       "pattern": "^악보↔MIDI 매칭 (\\d+)% · (\\d+)/(\\d+)개 음표 · (.+)$",
-      "template": "Score↔MIDI match $1% · $2/$3 notes · $4"
+      "template": "楽譜↔MIDI 照合 $1% · $2/$3 音符 · $4"
     },
     {
       "id": "files_count",
@@ -1412,6 +1499,16 @@
       "template": "Could not read demo file $1."
     },
     {
+      "id": "project_metadata_score",
+      "pattern": "^(\\d[\\d,]*)개 MIDI 음표 · ([^·]+) · 템포 변화 (\\d+)개 · 악보/MIDI 음표 매칭 (\\d+)%((?: · Salamander Grand Piano)?)$",
+      "template": "$1 MIDI 音符 · $2 · テンポ変化 $3 件 · 楽譜/MIDI 音符照合 $4%$5"
+    },
+    {
+      "id": "project_metadata_midi_only",
+      "pattern": "^(\\d[\\d,]*)개 MIDI 음표 · ([^·]+) · 템포 변화 (\\d+)개 · 건반 전용((?: · Salamander Grand Piano)?)$",
+      "template": "$1 MIDI 音符 · $2 · テンポ変化 $3 件 · 鍵盤のみ$4"
+    },
+    {
       "id": "midi_stats",
       "pattern": "^(\\d[\\d,]*)개 MIDI 음표 · (.+) · 템포 변화 (\\d+)개 · (.+)$",
       "template": "$1 MIDI notes · $2 · $3 tempo changes · $4"
@@ -1419,7 +1516,7 @@
     {
       "id": "score_matching_absent",
       "pattern": "^악보↔MIDI 매칭 정보 없음$",
-      "template": "Score↔MIDI match information unavailable"
+      "template": "楽譜↔MIDI 照合情報なし"
     },
     {
       "id": "export_complete_frames",
@@ -1564,7 +1661,7 @@
     {
       "id": "legacy_025",
       "pattern": "^악보\\/(?:MIDI|MIDI) 음표 매칭 (\\d+)% — 일치하지 않는 음표가 있어 영상 싱크를 확인해 주세요\\.$",
-      "template": "Score/MIDI match $1% — some notes did not match. Check video sync."
+      "template": "楽譜/MIDI 照合 $1% — 一致しない音符があります。映像の同期を確認してください。"
     },
     {
       "id": "legacy_026",
@@ -1599,17 +1696,17 @@
     {
       "id": "legacy_032",
       "pattern": "^악보와 MIDI 음표 매칭 (\\d+)%",
-      "template": "Score/MIDI note match $1%"
+      "template": "楽譜/MIDI 音符照合 $1%"
     },
     {
       "id": "legacy_033",
       "pattern": "^악보↔MIDI 매칭 (\\d+)% · (\\d+)\\/(\\d+)개 음표 · 실제 타건 시점 적용$",
-      "template": "Score↔MIDI match $1% · $2/$3 notes · performance timing applied"
+      "template": "楽譜↔MIDI 照合 $1% · $2/$3 音符 · 実際の打鍵タイミングを適用"
     },
     {
       "id": "legacy_034",
       "pattern": "^악보 ↔ MIDI 매칭 주의 \\((\\d+)%\\): (.*)$",
-      "template": "Score ↔ MIDI match warning ($1%): $2"
+      "template": "楽譜 ↔ MIDI 照合の注意 ($1%): $2"
     },
     {
       "id": "legacy_035",
@@ -1624,7 +1721,7 @@
     {
       "id": "legacy_037",
       "pattern": "^매칭 (\\d+)%$",
-      "template": "Match $1%"
+      "template": "照合 $1%"
     },
     {
       "id": "legacy_038",

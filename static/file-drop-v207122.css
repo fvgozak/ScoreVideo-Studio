@@ -1,0 +1,20 @@
+[data-file-drop]{position:relative;transition:outline-color .15s,background-color .15s;outline:2px solid transparent;outline-offset:2px}
+[data-file-drop].file-drop-active{outline-color:#6bd4e2;background-color:#1b3441!important}
+[data-file-drop].file-drop-invalid{outline-color:#ff8b8b}
+.file-drop-feedback{display:block;flex:1 1 100%;font-size:11px;color:#ffaaaa;line-height:1.45;overflow-wrap:anywhere;margin:3px 0 7px}
+.portable-asset-row[data-file-drop]{border-radius:4px;padding:5px 4px}
+.file-drop-help{display:block;color:var(--muted,#b0bdcb);font-size:11px;line-height:1.45;margin:5px 0 9px}
+
+/* Project archive and asset replacement use the same visible file cards as uploadForm. */
+.portable-save-group{display:grid;gap:7px;margin:10px 0 14px}
+.portable-save-group>button,.portable-copy-details>button{width:100%;margin:0}
+.portable-copy-details{font-size:11px;color:var(--muted,#a8b4c0);padding:5px 0}
+.portable-copy-details summary{cursor:pointer;line-height:1.5}
+.portable-copy-details .field{margin:8px 0}
+.portable-copy-details input{width:100%;box-sizing:border-box}
+.portable-project-panel .portable-drop-card{display:flex;width:100%;box-sizing:border-box;text-align:left;font:inherit;color:var(--ink,#f2f6f8);min-height:64px;gap:9px;white-space:normal;align-items:center;justify-content:flex-start}
+.portable-drop-card .file-desc strong,.portable-drop-card .file-desc small{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.35}
+.portable-drop-card .choose{flex-shrink:0;max-width:72px;text-align:right;line-height:1.3}
+.portable-drop-card:focus-visible{outline-color:var(--aqua)}
+.portable-project-panel .portable-replace-field{margin:12px 0 8px}
+.portable-undo-actions{display:flex;justify-content:flex-end;margin:0 0 6px}

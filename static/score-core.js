@@ -270,6 +270,7 @@
       return events;
     }
     rebuildAudioAxis(){
+      window.ScoreImpactShakeV20531?.invalidate(this);
       window.ScoreMelodyTrackingV2054?.invalidate(this);
       window.ScoreCameraContinuityV2051?.invalidate(this);
       window.ScoreSmoothCameraV202?.invalidate(this); // SCOREMOTION_SMOOTH_CAMERA_V202

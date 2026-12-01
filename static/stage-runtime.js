@@ -63,7 +63,7 @@
    const width=clamp(Math.round(number(s.width,1280)),200,8192);
    const height=clamp(Math.round(number(s.height,720)),200,8192);
    return {
-     width,height,autoImpact:s.camera_auto_impact===true,scoreEdits:root.ScoreEditor?.normalize(s.score_edits)||null,
+     width,height,autoImpact:s.camera_auto_impact===true,impactSettings:root.ScoreImpactShakeV20531?.normalizeSettings(s.camera_impact_settings),scoreEdits:root.ScoreEditor?.normalize(s.score_edits)||null,
      layoutScale:clamp(number(s.score_layout_scale,1),.5,4),
      designEdge:clamp(number(s.score_design_edge,0),0,1080),
      zoom:clamp(number(s.zoom,.9),.5,2),offsetSec:number(s.offset_sec,0),scoreVisible:meta.has_score!==false&&s.score_visible!==false,
@@ -418,7 +418,6 @@
      this.layer?.draw(this.time,this.follower);
      this.piano?.draw(this.time);
      this.drawScoreGpu();
-     root.ScoreMotionBit?.mark(this);
      root.ScoreEditor?.onSeek(this);
      root.ScoreImpactShakeV20531?.applyPreview(this,this.time);
    }

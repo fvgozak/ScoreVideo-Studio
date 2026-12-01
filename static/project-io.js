@@ -169,8 +169,18 @@ async function readArchive(file){
   }
   const state={schema_version:1,project_name:manifest.project_name,settings:manifest.settings,timeline:{synchronization:sync,camera},
     preview:manifest.preview||{},extensions:restoreScoreEditorIdentity(manifest.extensions||{},rawPlayback,score,rawSource,source)};
+  // Recover legacy archives with a valid background binding but missing derived metadata.
+  // Conversely, do not advertise a background if the verified binding is absent.
+  const background=files.background;
+  if(background){
+    meta.background_filename=meta.background_filename||background.name;
+    meta.background_original_name=meta.background_original_name||background.name;
+    meta.background_version=meta.background_version||1;
+  }else{
+    meta.background_filename=null;meta.background_original_name=null;meta.background_version=null;
+  }
   const id=manifest.project_id;
-  const record={id,meta:{...meta,id,sync:sync.midi_to_audio??meta.sync??null},score,scoreOriginal:files.score||null,
+  const record={id,meta:{...meta,id,sync:sync.midi_to_audio!==undefined?sync.midi_to_audio:(meta.sync??null)},score,scoreOriginal:files.score||null,
     midi:files.midi,audio:files.audio,background:files.background||null,paletteSource:files.palette_source||null,
     diagnostics:analysis.diagnostics||null,state,createdAt:manifest.created_at};
   return {manifest,record};

@@ -94,6 +94,132 @@
        rect:{left:full.left+x*full.width,top:full.top+y*full.height,width:ww*full.width,height:hh*full.height}};
    });
  }
+ // Keep the legacy crop math exactly: only the XML payload is optimized.
+ function cropGeometry(svg,crop){
+       const view=svg.viewBox?.baseVal;
+       const x=view?.width?view.x:0,y=view?.height?view.y:0;
+       const width=view?.width||Number(svg.getAttribute('width'))||crop.full.width;
+       const height=view?.height||Number(svg.getAttribute('height'))||crop.full.height;
+       const left=x+(crop.visible.left-crop.full.left)/crop.full.width*width;
+       const top=y+(crop.visible.top-crop.full.top)/crop.full.height*height;
+       const sliceWidth=crop.visible.width/crop.full.width*width;
+       const sliceHeight=crop.visible.height/crop.full.height*height;
+       return {left,top,width:sliceWidth,height:sliceHeight};
+ }
+ function applySvgCrop(copy,crop,box){
+   copy.setAttribute('viewBox',`${box.left} ${box.top} ${box.width} ${box.height}`);
+   copy.setAttribute('width',String(crop.width));copy.setAttribute('height',String(crop.height));
+   copy.setAttribute('preserveAspectRatio','none');
+ }
+ function sanitizedSvg(svg,stage,css,rasterVariant){
+     const copy=svg.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg');
+     copy.setAttribute('data-notation-style',stage.settings.scene.notationStyle);
+     if(rasterVariant!=='live'){
+       // Fully partition engravings: staff-only base and notation-only overlay.
+       // Tagging just some glyphs used to leak beams/slurs/next-page symbols
+       // into the base; leaving the staff in the overlay doubled its opacity.
+       // Skip <defs> primitives so <use> references remain resolvable.
+       for(const el of copy.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse,text,use')){
+         if(el.closest('defs,clipPath,mask,marker,pattern,symbol,filter'))continue;
+         el.style.removeProperty('clip-path');
+         el.style.removeProperty('-webkit-clip-path');
+         const isStaff=el.hasAttribute('data-score-staff-line');
+         if((rasterVariant==='staff')!==isStaff)el.style.setProperty('visibility','hidden');
+       }
+     }
+     // Drop transient glow/motion styles in *both* score modes. They change
+     // every playback frame and are reconstructed by the dynamic head layer.
+     // Preserve the draw-reveal clipPath styles on glyphs: those remain tied
+     // to follower.drawRevision, not to arbitrary playback frames.
+     copy.querySelectorAll('.score-glowing,.score-note-moving,.score-minimal-active').forEach(node=>{
+       node.classList.remove('score-glowing','score-note-moving','score-minimal-active');
+       node.style.removeProperty('translate');node.style.removeProperty('scale');
+       node.style.removeProperty('--score-minimal-color');
+     });
+     if(stage.settings.effects.minimalMode)copy.style.setProperty('--minimal-note-base',
+       (stage.settings.effects.inverted?stage.settings.effects.paper:stage.settings.effects.ink));
+     const style=document.createElementNS('http://www.w3.org/2000/svg','style');
+     style.textContent=css.replaceAll('.score-window[data-notation-style=', 'svg[data-notation-style=')
+       .replaceAll('.score-minimal-stage',stage.settings.effects.minimalMode?'svg':'.score-minimal-stage');
+     copy.insertBefore(style,copy.firstChild);
+     return copy;
+ }
+ // A long OSMD score is a small number of staffline groups containing measure
+ // groups. Only remove entire, non-referenced measure groups far outside the
+ // horizontal slice. Keep every other node, all defs and original paint order.
+ // Unsupported SVG features or dynamic reveal fall back to the legacy path.
+ const SLICE_MARGIN=128,SLICE_MIN_WIDTH=8192,SLICE_MAX_XML=8*1024*1024;
+ function buildSliceTemplate(svg,stage,css,variant){
+   const view=svg.viewBox?.baseVal;
+   if(!view||!Number.isFinite(view.width)||view.width<SLICE_MIN_WIDTH||!stage.follower?.container?.contains(svg)||
+      variant!=='live'||stage.settings.effects.drawScore||stage.follower.scoreEditorDrawingPreview||
+      svg.querySelector('use,foreignObject,image,style,script,animate,animateTransform,animateMotion,marker,filter,[filter],[marker-start],[marker-mid],[marker-end],[vector-effect],svg')||
+      svg.matches('[mask],[clip-path],[filter]')||/(?:filter|marker|shadow|vector-effect|mix-blend-mode|mask|clip-path)\s*:/.test(svg.getAttribute('style')||''))return null;
+   const staff=[...svg.children].filter(el=>el.matches('g.osmd-staffline'));
+   if(!staff.length||staff.some(el=>el.matches('[mask],[clip-path],[filter]')||/(?:mask|clip-path|filter|shadow|marker)\s*:/.test(el.getAttribute('style')||'')))return null;
+   const measures=staff.flatMap(el=>[...el.children].filter(m=>m.matches('g.vf-measure')));
+   if(measures.length<8)return null;
+   // References can make seemingly offscreen definitions visible. Never
+   // remove a subtree containing an ID referenced from any other node.
+   const references=new Set();
+   for(const el of [svg,...svg.querySelectorAll('*')])for(const attr of el.attributes){
+     for(const match of attr.value.matchAll(/url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/g))references.add(match[1]);
+     if(attr.localName==='href'&&attr.value.startsWith('#'))references.add(attr.value.slice(1));
+   }
+   const copy=sanitizedSvg(svg,stage,css,variant),serializer=new XMLSerializer();
+   // sanitizedSvg inserts a stylesheet at the root; staffline order is unchanged.
+   const copyStaff=[...copy.children].filter(el=>el.matches('g.osmd-staffline'));
+   const slots=[];let inverse;
+   try{inverse=svg.getScreenCTM().inverse();}catch(_){return null;}
+   for(let i=0;i<staff.length;i++){
+     const a=staff[i],b=copyStaff[i];if(!b||a.children.length!==b.children.length)return null;
+     const originalChildren=[...a.children],clonedChildren=[...b.children];
+     for(let j=0;j<originalChildren.length;j++){
+       const g=originalChildren[j],clone=clonedChildren[j];if(!g.matches('g.vf-measure'))continue;
+       // Text may use different fonts in the standalone SVG image. Retain it.
+       if(g.querySelector('text,textPath,tspan')||[g,...g.querySelectorAll('[id]')].some(e=>references.has(e.id)))continue;
+       if([g,a].some(e=>e.hasAttribute('filter')||e.style.filter)||clone.querySelector('[style*="filter"],[style*="marker"],[style*="shadow"],[style*="vector-effect"]'))continue;
+       // Reject unbounded widths / percentage-based geometry in this group.
+       let unsafe=false;
+       for(const el of [clone,...clone.querySelectorAll('*')]){
+         if(!['g','path','line','polyline','polygon','rect','circle','ellipse','title','desc'].includes(el.localName)){unsafe=true;break;}
+         const width=el.style?.strokeWidth||el.getAttribute('stroke-width');
+         if(width&&(!/^[0-9.]+(?:px)?$/.test(width)||parseFloat(width)>24)){unsafe=true;break;}
+         for(const attr of ['x','y','x1','x2','y1','y2','width','height','r','rx','ry','cx','cy'])if((el.getAttribute(attr)||'').includes('%'))unsafe=true;
+       }
+       if(unsafe)continue;
+       let bounds,m;
+       try{bounds=g.getBBox();m=inverse.multiply(g.getScreenCTM());}catch(_){continue;}
+       if(!bounds||!(bounds.width>0)||Math.abs(m?.a)>2||Math.abs(m?.c)>2||![bounds.x,bounds.y,bounds.width,bounds.height,m.a,m.c,m.e].every(Number.isFinite))continue;
+       const xs=[bounds.x,bounds.x+bounds.width].flatMap(x=>[bounds.y,bounds.y+bounds.height].map(y=>m.a*x+m.c*y+m.e));
+       const left=Math.min(...xs)-SLICE_MARGIN,right=Math.max(...xs)+SLICE_MARGIN;
+       // Keep original namespace declarations in the serialized fragment.
+       const index=slots.length;slots.push({left,right,xml:serializer.serializeToString(clone)});
+       clone.replaceWith(document.createComment(`SM20711_SLOT_${index}`));
+     }
+   }
+   if(slots.length<8)return null;
+   // Root crop attributes are inserted into a tiny root shell per tile. No
+   // regex edits to arbitrary SVG attributes or path data are required.
+   const shell=copy.cloneNode(false);shell.appendChild(document.createComment('SM20711_BODY'));
+   const body=[...copy.childNodes].map(node=>serializer.serializeToString(node)).join('');
+   const parts=body.split(/<!--SM20711_SLOT_(\d+)-->/);
+   if(parts.length!==slots.length*2+1)return null;
+   const chars=body.length+slots.reduce((n,t)=>n+t.xml.length,0);
+   if(chars>SLICE_MAX_XML)return null;
+   return {shell,parts,slots,chars};
+ }
+ function sliceXml(template,crop,box){
+   const {shell,parts,slots}=template;applySvgCrop(shell,crop,box);
+   const xml=new XMLSerializer().serializeToString(shell),marker='<!--SM20711_BODY-->';
+   const split=xml.indexOf(marker);if(split<0)throw Error('SVG slice shell missing');
+   let body=parts[0],kept=0;
+   for(let i=1;i<parts.length;i+=2){const slot=slots[Number(parts[i])];
+     if(slot.right>=box.left&&slot.left<=box.left+box.width){body+=slot.xml;kept++;}
+     body+=parts[i+1];
+   }
+   return {xml:xml.slice(0,split)+body+xml.slice(split+marker.length),kept,total:slots.length};
+ }
  class GPUComposer{
    constructor(app,PIXI,stage){
      this.PIXI=PIXI;this.app=app;this.stage=stage;this.gpu=true;
@@ -115,7 +241,12 @@
      this.canvasMirrors=new WeakMap();
      this.tileCache=new Map();this.tileBytes=0;this.smallSvgBytes=0;this.maxTileBytes=MAX_TILE_BYTES;
      this.svgIds=new WeakMap();this.nextSvgId=0;this.frameNumber=0;
+     this.sliceTemplates=new Map();this.sliceOwner=null;this.sliceSettings=null;this.sliceSignature='';
+     this.sliceStats={templates:0,sliced:0,legacy:0,retries:0,groupsKept:0,groupsTotal:0,xmlChars:0,templateBuildMs:0,serializeMs:0,imageDecodeMs:0};
      this.retiredImages=[];this.smallSvgEntries=new Set();
+     this.prefetchEnabled=false;this.prefetchPool=new Map();this.prefetchBytes=0;this.prefetchCandidates=[];
+     this.rasterSeen=new Set();this.rasterEvicted=new Set();
+     this.prefetchStats={enabled:false,started:0,completed:0,used:0,readyHits:0,joined:0,failed:0,discarded:0,peakBytes:0,waitMs:0,decodeMs:0,uniqueKeys:0,repeatKeyMisses:0,evictedKeyMisses:0,tileEvictions:0,smallEvictions:0,trackingSaturated:false};
      this.titleCache=new Map();this.cursorCache=new Map();this.effectCache=new Map();this.effectBytes=0;this.atmosphereTiles=null;this.photo=null;this.photoKey='';
      this.placed=[];this.isClosed=false;
      const lifetime=root.__scoreMotionExportGpuStats ||= {created:0,closed:0,active:0,lastClosed:null};
@@ -187,7 +318,7 @@
      const s=stage.settings,e=s.effects,p=e.minimalPalette;
      return [s.scene.notationStyle,e.minimalMode,p?.note,e.accent,e.ink,e.paper,e.staff,
        e.inverted,e.drawScore,!!stage.follower?.scoreEditorDrawingPreview,svg.getAttribute('viewBox'),svg.getAttribute('width'),
-       svg.getAttribute('height'),svg.getAttribute('data-score-editor-revision')].join('|');
+       svg.getAttribute('height'),svg.getAttribute('data-engraving-material-v13'),svg.getAttribute('data-engraving-luminous-v14'),svg.getAttribute('data-score-editor-revision')].join('|');
    }
    // Retire textures only after the old sprites have been removed from the
    // previous frame. LRU eviction never touches tiles used in this frame.
@@ -213,12 +344,73 @@
        if(excess<=0)break;
        if(kind==='tile'){
          this.tileCache.delete(key);this.tileBytes-=entry.bytes;
+         if(this.prefetchStats){this.prefetchStats.tileEvictions++;if(this.rasterEvicted.size<50000)this.rasterEvicted.add(key);else this.prefetchStats.trackingSaturated=true;}
        }else{
          this.smallSvgEntries.delete(entry);this.svgCache.delete(entry.svg);
-         this.smallSvgBytes-=entry.bytes;
+         this.smallSvgBytes-=entry.bytes;if(this.prefetchStats)this.prefetchStats.smallEvictions++;
        }
        excess-=entry.bytes;this.disposeRaster(entry.image);
      }
+   }
+   configurePrefetch(enabled){this.prefetchEnabled=enabled===true;this.prefetchStats.enabled=this.prefetchEnabled;}
+   recordRasterMiss(key){
+     if(!this.prefetchStats||!key)return;
+     const s=this.prefetchStats;
+     if(this.rasterSeen.has(key))s.repeatKeyMisses++;
+     else if(this.rasterSeen.size<50000){this.rasterSeen.add(key);s.uniqueKeys++;}
+     else s.trackingSaturated=true;
+     if(this.rasterEvicted.delete(key))s.evictedKeyMisses++;
+   }
+   dropPrefetch(key){
+     const item=this.prefetchPool.get(key);if(!item)return;
+     this.prefetchPool.delete(key);this.prefetchBytes-=item.bytes;
+     this.prefetchStats.discarded++;
+     // Only discard settled entries while live. In-flight images may finish
+     // after close; they are never inserted into the owned raster cache.
+     if(item.ready)item.result?.image?.close?.();
+     else item.discarded=true;
+   }
+   prefetchNext(){
+     if(!this.prefetchEnabled||this.isClosed)return;
+     const stage=this.stage,stats=this.prefetchStats;
+     for(const [key,item] of this.prefetchPool){
+       if(item.ready&&(item.failed||item.settings!==stage.settings||this.frameNumber-item.frame>180))this.dropPrefetch(key);
+     }
+     if(this.frameNumber%8!==1||stage.settings.effects.drawScore||root.__scoreMotionDisableSvgSlice===true)return;
+     for(const {svg,tile} of this.prefetchCandidates){
+       if(this.prefetchPool.size>=2)break;
+       const signature=this.svgSignature(svg,stage),key=`${this.svgIdentity(svg)}:live:${tile.key}`;
+       if(this.tileCache.has(key)||this.prefetchPool.has(key))continue;
+       if(this.sliceOwner!==svg||this.sliceSettings!==stage.settings||this.sliceSignature!==signature)continue;
+       const template=this.sliceTemplates.get('live');if(!template)continue;
+       const bytes=Math.ceil(tile.crop.width)*Math.ceil(tile.crop.height)*4;
+       if(this.prefetchBytes+bytes>8*1048576)continue;
+       let sliced;const started=performance.now();
+       try{sliced=sliceXml(template,tile.crop,cropGeometry(svg,tile.crop));}catch(_){continue;}
+       const serializeMs=performance.now()-started;
+       const item={signature,settings:stage.settings,frame:this.frameNumber,bytes,ready:false,failed:false,discarded:false,result:null};
+       this.prefetchPool.set(key,item);this.prefetchBytes+=bytes;stats.started++;
+       stats.peakBytes=Math.max(stats.peakBytes,this.prefetchBytes);
+       const decodeStarted=performance.now();
+       item.promise=svgImage(sliced.xml).then(image=>{
+         const decodeMs=performance.now()-decodeStarted;stats.completed++;stats.decodeMs+=decodeMs;
+         if(item.discarded||this.isClosed){image.close?.();return null;}
+         return item.result={image,sliced,serializeMs,decodeMs};
+       },()=>{item.failed=true;stats.failed++;return null;}).finally(()=>{item.ready=true;});
+     }
+   }
+   async takePrefetch(key,signature,stage,revision){
+     const item=this.prefetchPool?.get(key);if(!item)return null;
+     if(revision!==0||stage.settings.effects.drawScore||root.__scoreMotionDisableSvgSlice===true||item.signature!==signature||item.settings!==stage.settings){
+       if(item.ready)this.dropPrefetch(key);return null;
+     }
+     const ready=item.ready,start=performance.now(),result=await item.promise;
+     if(this.prefetchPool.get(key)!==item)return null;
+     this.prefetchPool.delete(key);this.prefetchBytes-=item.bytes;
+     this.prefetchStats.waitMs+=performance.now()-start;
+     if(!result||this.isClosed){result?.image?.close?.();return null;}
+     this.prefetchStats.used++;this.prefetchStats[ready?'readyHits':'joined']++;
+     return result;
    }
    // Only a changed engraving reveal invalidates its raster. Glowing and
    // moving noteheads are drawn in a separate dynamic layer in compose().
@@ -237,50 +429,46 @@
        cached.usedFrame=this.frameNumber;
        this.cacheHits++;return cached.image;
      }
-     const copy=svg.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg');
-     if(crop){
-       const view=svg.viewBox?.baseVal;
-       const x=view?.width?view.x:0,y=view?.height?view.y:0;
-       const width=view?.width||Number(svg.getAttribute('width'))||crop.full.width;
-       const height=view?.height||Number(svg.getAttribute('height'))||crop.full.height;
-       const left=x+(crop.visible.left-crop.full.left)/crop.full.width*width;
-       const top=y+(crop.visible.top-crop.full.top)/crop.full.height*height;
-       const sliceWidth=crop.visible.width/crop.full.width*width;
-       const sliceHeight=crop.visible.height/crop.full.height*height;
-       copy.setAttribute('viewBox',`${left} ${top} ${sliceWidth} ${sliceHeight}`);
-       copy.setAttribute('width',String(crop.width));copy.setAttribute('height',String(crop.height));
-       copy.setAttribute('preserveAspectRatio','none');
-     }
-     copy.setAttribute('data-notation-style',stage.settings.scene.notationStyle);
-     if(rasterVariant!=='live'){
-       // Fully partition engravings: staff-only base and notation-only overlay.
-       // Tagging just some glyphs used to leak beams/slurs/next-page symbols
-       // into the base; leaving the staff in the overlay doubled its opacity.
-       // Skip <defs> primitives so <use> references remain resolvable.
-       for(const el of copy.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse,text,use')){
-         if(el.closest('defs,clipPath,mask,marker,pattern,symbol,filter'))continue;
-         el.style.removeProperty('clip-path');
-         el.style.removeProperty('-webkit-clip-path');
-         const isStaff=el.hasAttribute('data-score-staff-line');
-         if((rasterVariant==='staff')!==isStaff)el.style.setProperty('visibility','hidden');
+     this.recordRasterMiss(key);
+     const prefetch=key&&rasterVariant==='live'&&this.prefetchPool?.has(key)?await this.takePrefetch(key,signature,stage,revision):null;
+     if(this.isClosed)throw Error('GPU composer closed');
+     let image,xml=null,sliced=null;
+     const stats=this.sliceStats;
+     if(prefetch){
+       ({image,sliced}=prefetch);xml=sliced.xml;
+       stats.serializeMs+=prefetch.serializeMs;stats.imageDecodeMs+=prefetch.decodeMs;
+     }else{
+     const t0=performance.now();
+     const box=crop?cropGeometry(svg,crop):null;
+     // Only one SVG's templates are retained, max three variants. Cache keys
+     // use the raster signature and settings identity. Animated reveal is excluded.
+     if(crop&&root.__scoreMotionDisableSvgSlice!==true){
+       if(this.sliceOwner!==svg||this.sliceSettings!==stage.settings||this.sliceSignature!==signature){
+         this.sliceTemplates.clear();this.sliceOwner=svg;this.sliceSettings=stage.settings;this.sliceSignature=signature;
        }
+       if(!this.sliceTemplates.has(rasterVariant)){
+         let template=null;const started=performance.now();
+         try{template=buildSliceTemplate(svg,stage,css,rasterVariant);}catch(_){/* legacy fallback */}
+         this.sliceTemplates.set(rasterVariant,template);stats.templateBuildMs+=performance.now()-started;
+         if(template)stats.templates++;
+       }
+       const template=this.sliceTemplates.get(rasterVariant);
+       if(template)try{sliced=sliceXml(template,crop,box);xml=sliced.xml;}catch(_){this.sliceTemplates.set(rasterVariant,null);}
      }
-     // Drop transient glow/motion styles in *both* score modes. They change
-     // every playback frame and are reconstructed by the dynamic head layer.
-     // Preserve the draw-reveal clipPath styles on glyphs: those remain tied
-     // to follower.drawRevision, not to arbitrary playback frames.
-     copy.querySelectorAll('.score-glowing,.score-note-moving,.score-minimal-active').forEach(node=>{
-       node.classList.remove('score-glowing','score-note-moving','score-minimal-active');
-       node.style.removeProperty('translate');node.style.removeProperty('scale');
-       node.style.removeProperty('--score-minimal-color');
-     });
-     if(stage.settings.effects.minimalMode)copy.style.setProperty('--minimal-note-base',
-       (stage.settings.effects.inverted?stage.settings.effects.paper:stage.settings.effects.ink));
-     const style=document.createElementNS('http://www.w3.org/2000/svg','style');
-     style.textContent=css.replaceAll('.score-window[data-notation-style=', 'svg[data-notation-style=')
-       .replaceAll('.score-minimal-stage',stage.settings.effects.minimalMode?'svg':'.score-minimal-stage');
-     copy.insertBefore(style,copy.firstChild);
-     const image=await svgImage(new XMLSerializer().serializeToString(copy));
+     const legacy=()=>{const copy=sanitizedSvg(svg,stage,css,rasterVariant);if(crop)applySvgCrop(copy,crop,box);return new XMLSerializer().serializeToString(copy);};
+     if(xml===null)xml=legacy();
+     stats.serializeMs+=performance.now()-t0;
+     const decodeStarted=performance.now();
+     try{image=await svgImage(xml);}catch(error){
+       if(!sliced)throw error;
+       this.sliceTemplates.set(rasterVariant,null);sliced=null;stats.retries++;
+       xml=legacy();image=await svgImage(xml);
+     }
+     stats.imageDecodeMs+=performance.now()-decodeStarted;
+     }
+     stats.xmlChars+=xml.length;
+     if(sliced){stats.sliced++;stats.groupsKept+=sliced.kept;stats.groupsTotal+=sliced.total;}
+     else stats.legacy++;
      this.ownedSources.add(image);
      this.cacheMisses++;
      const entry={image,signature,revision,usedFrame:this.frameNumber,svg,
@@ -511,7 +699,7 @@
      if(impact){impact.clear(stage.viewport);impact.applyGpu(this.root,impact.identity,w,h);}
      const t0=performance.now(),metrics={backgroundMs:0,pianoMs:0,scoreMs:0,effectsMs:0,svgDecodeMs:0,svgDecodes:0,
        tileCacheHits:0,tileCacheBytes:0,visibleTiles:0};
-     this.frameNumber++;this.cacheHits=0;this.cacheMisses=0;
+     this.frameNumber++;this.cacheHits=0;this.cacheMisses=0;this.prefetchCandidates=[];
      if(this.app.renderer.width!==w||this.app.renderer.height!==h)this.app.renderer.resize(w,h);
      this.root.removeChildren();this.scoreGroup.removeChildren();this.drawOverlayGroup.removeChildren();
      this.drawMask.clear();this.placed.length=0;
@@ -608,6 +796,12 @@
          // Other SVG overlays and unzoomed modes retain the original path.
          const stable=zoomMode&&follower.container?.contains(svg)?cameraTiles(svg,r,visible,sx,sy,maxTexture):null;
          if(stable){
+           if(this.prefetchEnabled&&!settings.effects.drawScore&&stable.length&&this.frameNumber%8===1){
+             // One adjacent canonical column, not an extra stage.seek or render.
+             const edge=Math.max(...stable.map(t=>t.rect.left+t.rect.width));
+             const next=cameraTiles(svg,r,{left:edge+.001,right:edge+.002,top:visible.top,bottom:visible.bottom},sx,sy,maxTexture)||[];
+             this.prefetchCandidates.push(...next.slice(0,8).map(tile=>({svg,tile})));
+           }
            metrics.visibleTiles+=stable.length;
            for(const tile of stable){const d=tile.rect;
              await raster(tile.crop,tile.key,{x:(d.left-base.left)*sx,y:(d.top-base.top)*sy,width:d.width*sx,height:d.height*sy});
@@ -768,6 +962,7 @@
      metrics.effectCacheBytes=this.effectBytes;metrics.effectCacheEntries=this.effectCache.size;
      metrics.tileCacheHits=this.cacheHits;
      metrics.tileCacheBytes=this.tileBytes;
+     metrics.svgSliceStats={...this.sliceStats};
      metrics.svgCacheBytes=this.smallSvgBytes;
      metrics.rasterCacheBytes=this.tileBytes+this.smallSvgBytes;
      metrics.effectsMs=performance.now()-effectsStart;
@@ -785,6 +980,8 @@
    close(){
      if(this.isClosed)return;
      this.isClosed=true;
+     for(const key of this.prefetchPool.keys())this.dropPrefetch(key);
+     this.prefetchCandidates.length=0;this.rasterSeen.clear();this.rasterEvicted.clear();
      const lifetime=root.__scoreMotionExportGpuStats;
      const cleanup={sprites:this.spriteCache.size,ownedSources:this.ownedSources.size,
        rasterEntries:this.tileCache.size+this.smallSvgEntries.size,
@@ -816,6 +1013,7 @@
          }
        }
        this.ownedSources.clear();
+       this.sliceTemplates.clear();this.sliceOwner=null;this.sliceSettings=null;
        this.titleCache.clear();this.cursorCache.clear();this.effectCache.clear();this.effectBytes=0;this.atmosphereTiles=null;
        this.headCache=new WeakMap();this.svgCache=new WeakMap();this.canvasMirrors=new WeakMap();
        this.photo=null;this.photoKey='';this.placed.length=0;
@@ -839,5 +1037,5 @@
  async function createSimpleComposer(width=1280,height=720){return GPUComposer.create(null,width,height);}
 
  root.ScoreGpuComposer={createDiagnosticComposer,createSimpleComposer,
-   _test:{cameraTiles,CAMERA_RASTER_SCALE,tileRange,TILE_PX,MAX_TILE_BYTES,pianoLayerBox,GPUComposer,paddedBox,quantizeBlur,MAX_EFFECT_BYTES,MAX_EFFECT_ENTRIES,headBox,headBlur,normalizePath}};
+   _test:{buildSliceTemplate,sliceXml,sanitizedSvg,applySvgCrop,cropGeometry,cameraTiles,CAMERA_RASTER_SCALE,tileRange,TILE_PX,MAX_TILE_BYTES,pianoLayerBox,GPUComposer,paddedBox,quantizeBlur,MAX_EFFECT_BYTES,MAX_EFFECT_ENTRIES,headBox,headBlur,normalizePath}};
 })(window);

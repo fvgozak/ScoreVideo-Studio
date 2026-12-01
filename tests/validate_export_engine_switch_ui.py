@@ -26,10 +26,11 @@ with sync_playwright() as playwright:
     page.locator("#resolution").select_option("1920x1080")
     page.wait_for_function("!document.querySelector('input[value=offline]').disabled", timeout=30000)
     page.locator('input[value="offline"]').check()
-    assert "미검증" in page.locator("#offlineSupportText").inner_text()
+    assert "미검증" not in page.locator("#offlineSupportText").inner_text()
     page.locator("#fps").select_option("60")
-    page.wait_for_function("document.querySelector('input[value=offline]').disabled", timeout=30000)
-    assert "검증 범위 밖" in page.locator("#offlineSupportText").inner_text()
+    page.wait_for_function("!document.querySelector('#offlineSupportText').textContent.includes('확인 중')", timeout=30000)
+    support60 = page.locator("#offlineSupportText").inner_text()
+    assert "미검증" not in support60 and "검증 범위 밖" not in support60
     page.locator("#resolution").select_option("1280x720")
     page.locator("#fps").select_option("30")
     page.wait_for_function("!document.querySelector('input[value=offline]').disabled", timeout=30000)
@@ -76,6 +77,6 @@ with sync_playwright() as playwright:
     assert not errors, errors
     print(json.dumps({"switches": "offline → legacy → offline", "legacy_cancel_to_offline": True,
                       "offline_cancel_to_legacy": True, "opfs_after_cancel": opfs,
-                      "1080p30_manual": True, "1080p60_disabled": True,
+                      "1080p30_manual": True, "1080p60_support_status": support60,
                       "final_state": final_state}, ensure_ascii=False))
     browser.close()

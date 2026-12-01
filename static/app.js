@@ -13,6 +13,8 @@
        cancelAnimationFrame(raf);tick();
      }
  const browserParams=new URLSearchParams(location.search);
+ const batchWorker20713=window.parent!==window&&browserParams.has("scoremotion-batch-worker");
+ let batchCameraPoints20713=[];
  const browserOnlyRequested=window.SCOREMOTION_LOCAL_ONLY===true||browserParams.has('browser-local')||
    !browserParams.has('python-backend')&&location.protocol==='https:'&&!['localhost','127.0.0.1'].includes(location.hostname);
  if(browserOnlyRequested&&window.ScoreLocalProjects?.enabled!==true){
@@ -31,7 +33,7 @@
    }
  }
  const persistent=['fxRenderer','gpuPreset','gpuClassicOn','gpuClassicStrength','gpuBloomOn','gpuBloomStrength','gpuOutlineOn','gpuOutlineStrength','gpuStardustOn','gpuStardustStrength','pedalResonance','sustainAfterglow','minimalMode','minimalPaletteMode','minimalNoteColor','minimalWhiteColor','minimalBlackColor','minimalPedalColor','paperColor','staffColor','inkColor','accentColor','glowColor','cursorColor','cursorVisible','cursorMotion','themeColor','paletteTheme','inverted','glitter','sparkle','velocityReactive','noteMotion','motionStrength','drawScore','scoreVisible','pianoEnabled','pianoCamera','pianoVerticalOffset','pianoKeyStyle','pianoWhiteKeyColor','pianoBlackKeyColor','scoreImpactEnabled','scoreImpactStrength','pianoLight','pianoLightStrength','layoutMode','scoreSpacingPreset','notationStyle','engravingStaffWidth','engravingStemWidth','engravingBeamWidth','engravingRoughness','engravingMaterial','engravingMaterialStrength','engravingLuminousStrength','engravingLuminousRadius','scorePosX','scorePosY','zoom','aspectRatio','outputQuality','resolution','fps','backgroundOpacity','backgroundFit','backgroundPosX','backgroundPosY',
- 'scoreAreaX','scoreAreaWidth','scoreAreaHeight','scoreCropTop','scoreMarginTop','scoreMarginBottom','scorePanelColor','scorePanelOpacity','renderMode','videoQuality','videoBitrate','sceneTemplate','cameraMode','cameraAutoImpactV20531','cameraMelodyTargetV2054','cameraMelodyAlgorithmV2054','cameraMelodyVoiceV2054','cameraMelodyStrengthV2054','fxMode','fxStrength','lightColorMode','velocityScale','auroraPreset','auroraLow','auroraHigh','titleText','titleFont','titleGap','artistText','creditText','showText','animateBackground','sceneStartColor','sceneEndColor','sceneStartGlow','sceneEndGlow','transitionTime','trailUpperColor','trailLowerColor','trailLength','trailBrightness','trailThickness','trailDuration','customAspectWidth','customAspectHeight',
+ 'scoreAreaX','scoreAreaWidth','scoreAreaHeight','scoreCropTop','scoreMarginTop','scoreMarginBottom','scorePanelColor','scorePanelOpacity','renderMode','videoQuality','videoBitrate','sceneTemplate','cameraMode','cameraAutoImpactV20531','impactTriggerV2076','impactPitchV2076','impactNotesV2077','impactEventsV2078','impactVelocityV2076','impactRelativeV2076','impactStyleV2076','impactStrengthV2076','cameraMelodyTargetV2054','cameraMelodyAlgorithmV2054','cameraMelodyVoiceV2054','cameraMelodyStrengthV2054','fxMode','fxStrength','lightColorMode','velocityScale','auroraPreset','auroraLow','auroraHigh','titleText','titleFont','titleGap','artistText','creditText','showText','animateBackground','sceneStartColor','sceneEndColor','sceneStartGlow','sceneEndGlow','transitionTime','trailUpperColor','trailLowerColor','trailLength','trailBrightness','trailThickness','trailDuration','customAspectWidth','customAspectHeight',
  'scoreParticlesOn','scoreParticleStyle','scoreParticleCount','scoreParticleSize','scoreParticleSpeed','scoreParticleLife','scoreParticleBrightness',
  'scoreFxPreset','scoreColorPreset','keyboardFxPreset','keyboardColorPreset','keyboardColorLow','keyboardColorHigh','keyboardVelocityColor','keyboardPaletteLink','keyboardVelocityScale','keyboardGlowSize','keyboardParticleDensity','keyboardParticleSize','keyboardParticleLife','keyboardCurlStrength','keyboardDensityFastWeight','keyboardBloomStrength','keyboardBloomRadius','keyboardVelocityContrast',
  'paletteApplyScore','paletteApplyGlow','paletteApplyKeyboard','paletteApplyBackground',
@@ -47,7 +49,7 @@
  // single-line stage DOM (not the transient blob: image URL).
  const NEW_PROJECT_DEFAULTS=Object.freeze({
    engravingStaffWidth:'100',engravingStemWidth:'100',engravingBeamWidth:'100',engravingRoughness:'0',engravingMaterial:'none',engravingMaterialStrength:'65',engravingLuminousStrength:'0',engravingLuminousRadius:'3',
-   layoutMode:'singleline',scoreSpacingPreset:'original',cameraAutoImpactV20531:false,cameraMelodyTargetV2054:'all',cameraMelodyAlgorithmV2054:'v2c',cameraMelodyVoiceV2054:'',cameraMelodyStrengthV2054:'35',aspectRatio:'16:9',outputQuality:'1080',
+   layoutMode:'singleline',scoreSpacingPreset:'original',cameraAutoImpactV20531:false,impactTriggerV2076:'octave',impactPitchV2076:'48',impactNotesV2077:'',impactEventsV2078:'',impactVelocityV2076:'88',impactRelativeV2076:true,impactStyleV2076:'heavy',impactStrengthV2076:'100',cameraMelodyTargetV2054:'all',cameraMelodyAlgorithmV2054:'v2c',cameraMelodyVoiceV2054:'',cameraMelodyStrengthV2054:'35',aspectRatio:'16:9',outputQuality:'1080',
    scoreAreaX:'50',scoreAreaWidth:'100',scoreAreaHeight:'50',
    scoreMarginTop:'4',scoreMarginBottom:'9',scoreCropTop:'0',
    scorePanelColor:'#141a23',scorePanelOpacity:'55',
@@ -74,12 +76,15 @@
  }
  // Portable project state is project-scoped. Legacy global localStorage is
  // retained only as a compatibility fallback for older local projects.
- let activeProjectState=null,restoringPortableState=false,portableSaveTimer=null;
+ let activeProjectState=null,restoringPortableState=false,portableSaveTimer=null,portableTransition=false,portableSaveSerial=Promise.resolve();
  let performanceBusy=false,performanceJob=null,performanceProposal=null,performanceUndo=null,performanceStatus=null;
  function serializeProjectState(){
    if(!project)throw Error('현재 프로젝트가 없습니다.');
    const controls={};for(const id of persistent){const node=$(id);if(node)controls[id]=node.type==='checkbox'?node.checked:node.value;}
    const old=activeProjectState||{};
+   const extensions={...(old.extensions||{})};
+   // Retired pixel-art mode: preserve all unrelated extension data.
+   delete extensions.bit_mode;
    return {schema_version:1,project_name:old.project_name||project.musicxml_title||project.score_name||project.midi_name||'ScoreMotion',
      settings:{controls,staff_colors:(()=>{
        const present=window.ScoreStaffColors?.getConfig?.()||{enabled:false,keyboard:false,colors:{}};
@@ -90,10 +95,11 @@
          manual_offsets:{score_offset_sec:Number($('offset').value),piano_offset_sec:Number($('pianoOffset').value)},
          user_locks:project.sync?.method==='performance-sync-v1'?project.sync.user_locks:old.timeline?.synchronization?.user_locks||[],
          ...(old.timeline?.synchronization?.previous_performance_sync?{previous_performance_sync:old.timeline.synchronization.previous_performance_sync}:{}),
+         ...(old.timeline?.synchronization?.previous_legacy_sync?{previous_legacy_sync:old.timeline.synchronization.previous_legacy_sync}:{}),
          review_state:old.timeline?.synchronization?.review_state||'valid',
          dependencies:old.timeline?.synchronization?.dependencies||{}},
-       camera:{schema_version:1,camera_points:readCameraPoints()}},
-     preview:{playhead_sec:Number(previewTime())||0},extensions:{...(old.extensions||{}),preview_design_edge:window.ScoreOutputSize?.getDesignEdge?.(),melody_highlight:window.ScoreMelodyHighlight?.getState?.(),palette_snapshot:window.ScoreFxGroups?.getPaletteSnapshot?.(),bit_mode:window.ScoreMotionBit?.getState?.(),score_editor:window.ScoreEditor?.getState?.()}};
+       camera:{schema_version:1,camera_points:readCameraPoints(),...(old.timeline?.camera?.review_state?{review_state:old.timeline.camera.review_state}:{})}},
+     preview:{playhead_sec:Number(previewTime())||0},extensions:{...extensions,preview_design_edge:window.ScoreOutputSize?.getDesignEdge?.(),melody_highlight:window.ScoreMelodyHighlight?.getState?.(),palette_snapshot:window.ScoreFxGroups?.getPaletteSnapshot?.(),score_editor:window.ScoreEditor?.getState?.()}};
  }
  function validateProjectState(state){
    if(!state||state.schema_version!==1||!state.settings?.controls||!state.timeline?.synchronization)throw Error('프로젝트 상태가 유효하지 않습니다.');
@@ -101,24 +107,30 @@
      if(!persistent.includes(id))continue;
      const node=$(id);if(!node)continue;
      if(node.type==='checkbox'?typeof value!=='boolean':typeof value!=='string')throw Error('프로젝트 설정 타입 오류: '+id);
+     if(id==='impactEventsV2078'&&value.length>1000000)throw Error('Impact event data exceeds size limit');
    }
    if(!Array.isArray(state.timeline.camera?.camera_points||[])||(state.timeline.camera?.camera_points||[]).length>500)throw Error('카메라 포인트 개수가 잘못됐습니다.');
    for(const value of Object.values(state.timeline.synchronization.manual_offsets||{}))if(!Number.isFinite(Number(value)))throw Error('동기화 오프셋이 유효하지 않습니다.');
    return true;
  }
  async function saveCurrentProjectState(){
+   if(batchWorker20713)return;
    if(!project||!window.ScoreLocalProjects?.enabled||restoringPortableState||performanceBusy)return;
    const id=project.id,state=serializeProjectState();validateProjectState(state);
-   await window.ScoreLocalProjects.saveState(id,state);
-   if(project?.id===id)activeProjectState=state;
+   const target=project;
+   const task=portableSaveSerial.catch(()=>{}).then(()=>window.ScoreLocalProjects.saveState(id,state));
+   portableSaveSerial=task;
+   await task;
+   if(project===target)activeProjectState=state;
  }
  function schedulePortableAutosave(){
-   if(restoringPortableState||!project||!window.ScoreLocalProjects?.enabled||performanceBusy)return;
+   if(batchWorker20713)return;
+   if(portableTransition||restoringPortableState||!project||!window.ScoreLocalProjects?.enabled||performanceBusy)return;
    if(portableSaveTimer!==null)clearTimeout(portableSaveTimer);
    const id=project.id;
    portableSaveTimer=setTimeout(()=>{
      portableSaveTimer=null;
-     if(project?.id!==id)return;
+     if(portableTransition||project?.id!==id)return;
      void saveCurrentProjectState().catch(error=>console.warn('Project autosave:',error));
    },700);
  }
@@ -127,12 +139,12 @@
    validateProjectState(state);
    restoringPortableState=true;
    window.ScoreMelodyHighlight?.restoreState?.(state.extensions?.melody_highlight);
-   window.ScoreMotionBit?.restore(state.extensions?.bit_mode);
    window.ScoreEditor?.restore(state.extensions?.score_editor);
    try{
      activeProjectState=structuredClone(state);
+     if(activeProjectState.extensions)delete activeProjectState.extensions.bit_mode;
      $('scoreSpacingPreset').value='original';
-     $('cameraAutoImpactV20531').checked=false;
+     $('cameraAutoImpactV20531').checked=false;$('impactTriggerV2076').value='octave';$('impactPitchV2076').value='48';$('impactNotesV2077').value='';$('impactEventsV2078').value='';$('impactVelocityV2076').value='88';$('impactRelativeV2076').checked=true;$('impactStyleV2076').value='heavy';$('impactStrengthV2076').value='100';
      $('cameraMelodyTargetV2054').value='all';$('cameraMelodyAlgorithmV2054').value='v2c';$('cameraMelodyVoiceV2054').value='';$('cameraMelodyStrengthV2054').value='35';
      for(const [id,value] of Object.entries({'engravingStaffWidth': '100', 'engravingStemWidth': '100', 'engravingBeamWidth': '100', 'engravingRoughness': '0','engravingMaterial':'none','engravingMaterialStrength':'65','engravingLuminousStrength':'0','engravingLuminousRadius':'3'}))if(state.settings.controls[id]===undefined&&$(id))$(id).value=value;
      for(const [id,value] of Object.entries(state.settings.controls||{})){
@@ -148,12 +160,13 @@
      $('offset').value=String(sync?.manual_offsets?.score_offset_sec??0);
      $('pianoOffset').value=String(sync?.manual_offsets?.piano_offset_sec??0);
      if(Array.isArray(state.timeline.camera?.camera_points)){
-       localStorage.setItem(cameraPointStoreKey(),JSON.stringify(state.timeline.camera.camera_points.slice(0,500)));
+       if(batchWorker20713)batchCameraPoints20713=structuredClone(state.timeline.camera.camera_points.slice(0,500));
+       else localStorage.setItem(cameraPointStoreKey(),JSON.stringify(state.timeline.camera.camera_points.slice(0,500)));
      }
      if(state.settings.staff_colors)window.ScoreStaffColors?.setConfig?.(state.settings.staff_colors);
      window.ScoreFxGroups?.syncBoundaryUi();window.ScoreFxGroups?.syncNoteBarUi();
      window.ScoreFxGroups?.syncLightingUi();window.ScoreFxGroups?.syncCustomColors();window.ScoreFxGroups?.syncPreview();
-     localStorage.setItem('scorevideo_title_override_'+project.id,$('titleText').value);
+     if(!batchWorker20713)localStorage.setItem('scorevideo_title_override_'+project.id,$('titleText').value);
      updateLabels();
    }finally{restoringPortableState=false;}
  }
@@ -234,9 +247,6 @@
    // SCOREMOTION_EXPORT_AUTO_CHECK_V1
    const localExport=Boolean(window.ScoreLocalProjects?.enabled);
    const resolution=$('resolution').value,[width,height]=resolution.split('x').map(Number),fps=Number($('fps').value);
-   const highZoom=Number($('zoom').value)>=1.5,drawScore=$('drawScore').checked;
-   const verified=resolution==='1280x720'&&(fps===30||fps===60)&&!highZoom&&!drawScore;
-   const experimental=!verified;
    const reason=!offlineSupport?'브라우저 인코더·모듈 확인 중':!offlineSupport.supported?offlineSupport.reason:
      project&&!project.audio_filename?'원본 오디오가 없는 프로젝트는 기존 FFmpeg 경로를 사용합니다.':'';
    const hardUnavailable=Boolean(offlineSupport&&!offlineSupport.supported||project&&!project.audio_filename);
@@ -252,9 +262,6 @@
      document.querySelector('input[name="exportMode"][value="offline"]').checked=true;
    const offline=selectedExportMode()==='offline',seconds=Number(project?.audio_duration_sec)||0;
    $('mp4OnlyOptions').hidden=offline;$('webmLengthOptions').hidden=true;
-   const zoom=highZoom?(exportT('export.highZoomNote')||' · 150% 이상 악보 확대'):'';
-   const exportWarning=exportT(localExport?'export.localExperimentalWarning':'export.experimentalWarning',{width,height,fps,zoom})
-     ||`${width}×${height} · ${fps}fps${zoom} 전체 곡은 미검증입니다. 실패하거나 메모리가 부족하면 호환 렌더링을 선택하세요.`;
    const supportLabel=offlineSupport===null
      ?(exportT('export.supportChecking')||'확인 중')
      :(exportT('export.supportUnavailable')||'고속 오프라인 MP4 사용 불가');
@@ -262,8 +269,7 @@
      ?(exportT('export.checkingReason')||reason)
      :project&&!project.audio_filename?(exportT('export.noAudioFallback')||reason):reason;
    $('offlineSupportText').textContent=reason?`${supportLabel}: ${supportReason}`:
-     experimental?exportWarning:
-     (exportT('export.verifiedReady')||'WebCodecs H.264/AAC · OPFS 사용 가능 · 720p 전체 곡 검증 완료');
+     (exportT('export.supportReady')||'WebCodecs H.264/AAC · OPFS 지원 확인 완료');
    if(localExport&&offlineSupport?.supported===false){
      $('offlineSupportText').textContent+=' · '+(exportT('export.autoProbeRetry')||'MP4 시작을 눌러 다시 확인하세요.');
    }
@@ -295,7 +301,7 @@
    if(active!==renderUiActive){
      renderUiActive=active;
      document.body.classList.toggle('render-ui-active',active);
-     void window.ScoreMotionBit?.setSuspended(active);window.ScoreEditor?.suspend(active);
+     window.ScoreEditor?.suspend(active);
      for(const element of renderEditTargets())element.inert=active;
      if(active){window.ScoreVisualEditor?.setEditing(false);$('scoreEditOverlay').hidden=true;}
    }
@@ -329,7 +335,7 @@
  function message(text,error=false){$('message').textContent=text;$('message').classList.toggle('error',error);}
  const offset=()=>Number($('offset').value),pianoOffset=()=>Number($('pianoOffset').value),zoom=()=>Number($('zoom').value);
  function cameraPointStoreKey(){return project?`scorevideo_camera_points_${project.id}`:'';}
- function readCameraPoints(){try{const raw=JSON.parse(localStorage.getItem(cameraPointStoreKey())||'[]');return Array.isArray(raw)?raw.slice(0,500):[];}catch(_){return[];}}
+ function readCameraPoints(){if(batchWorker20713)return structuredClone(batchCameraPoints20713);try{const raw=JSON.parse(localStorage.getItem(cameraPointStoreKey())||'[]');return Array.isArray(raw)?raw.slice(0,500):[];}catch(_){return[];}}
  let selectedCameraPoint='',cameraPointPicking=false;
  const pointCameraMode2051=()=>['points','continuous-points'].includes($('cameraMode').value);
  const preferredPointMode2051=()=>$('layoutMode').value==='singleline'?'continuous-points':'points';
@@ -464,7 +470,7 @@
  }
  function config(){
    const [width,height]=$('resolution').value.split('x').map(Number);
-   return {score_edits:window.ScoreEditor?.getState?.(),melody_highlight:window.ScoreMelodyHighlight?.getState?.(),width,height,fps:Number($('fps').value),aspect_ratio:$('aspectRatio').value,render_mode:$('renderMode').value,video_quality:$('videoQuality').value,video_bitrate:$('videoBitrate').value,fx_renderer:$('fxRenderer').value,gpu_effects:gpuEffects(),minimal_palette:minimalPalette(),download_name:$('downloadName').value,offset_sec:offset(),piano_offset_sec:pianoOffset(),zoom:zoom(),camera_points:readCameraPoints(),camera_auto_impact:$('cameraAutoImpactV20531').checked,camera_melody_tracking:{target:$('cameraMelodyTargetV2054').value,algorithm:$('cameraMelodyAlgorithmV2054').value,voice:$('cameraMelodyVoiceV2054').value,strength:Number($('cameraMelodyStrengthV2054').value)},
+   return {score_edits:window.ScoreEditor?.getState?.(),melody_highlight:window.ScoreMelodyHighlight?.getState?.(),width,height,fps:Number($('fps').value),aspect_ratio:$('aspectRatio').value,render_mode:$('renderMode').value,video_quality:$('videoQuality').value,video_bitrate:$('videoBitrate').value,fx_renderer:$('fxRenderer').value,gpu_effects:gpuEffects(),minimal_palette:minimalPalette(),download_name:$('downloadName').value,offset_sec:offset(),piano_offset_sec:pianoOffset(),zoom:zoom(),camera_points:readCameraPoints(),camera_auto_impact:$('cameraAutoImpactV20531').checked,camera_impact_settings:{trigger:$('impactTriggerV2076').value,pitch:$('impactPitchV2076').value,pitches:$('impactNotesV2077').value,eventEdits:$('impactEventsV2078').value,velocity:$('impactVelocityV2076').value,relative:$('impactRelativeV2076').checked,style:$('impactStyleV2076').value,strength:$('impactStrengthV2076').value},camera_melody_tracking:{target:$('cameraMelodyTargetV2054').value,algorithm:$('cameraMelodyAlgorithmV2054').value,voice:$('cameraMelodyVoiceV2054').value,strength:Number($('cameraMelodyStrengthV2054').value)},
       paper_color:$('paperColor').value,staff_color:$('staffColor').value,ink_color:$('inkColor').value,
       staff_colors:window.ScoreStaffColors?.getConfig?.()||{enabled:false,keyboard:false,colors:{}},
       glow_color:$('glowColor').value,cursor_color:$('cursorColor').value,cursor_visible:$('cursorVisible').checked,cursor_motion:$('cursorMotion').value,accent_color:$('accentColor').value,
@@ -487,7 +493,6 @@
  }
  async function prepareExportStage(){
    window.ScoreEngravingPerfV16?.reset("export preparation");
-   await window.ScoreMotionBit?.waitIdle();
    window.ScoreImpactShakeV20531?.clear(stage?.viewport);
    if(stage)stage._impactPreviewDisabled=true;
    const previewWidth=relativeNoteheadWidth();
@@ -512,7 +517,7 @@
    exportGeometry=false;resizePreview();
    await stage?.setSettings(previewConfig());
  }
- function saveSettings(){const item={};for(const id of persistent){const node=$(id);item[id]=node.type==='checkbox'?node.checked:node.value;}item.previewDesignEdge=window.ScoreOutputSize.getDesignEdge();localStorage.setItem(storeKey,JSON.stringify(item));schedulePortableAutosave();}
+ function saveSettings(){if(batchWorker20713)return;const item={};for(const id of persistent){const node=$(id);item[id]=node.type==='checkbox'?node.checked:node.value;}item.previewDesignEdge=window.ScoreOutputSize.getDesignEdge();localStorage.setItem(storeKey,JSON.stringify(item));schedulePortableAutosave();}
  function useGpuRenderer(){
    // Historic project settings may store `canvas` or `auto`; only the GPU
    // renderer is implemented by the current stage. Keep the field for
@@ -520,9 +525,9 @@
    $('fxRenderer').value='pixi';
  }
  function restoreSettings(){try{
-   const data=JSON.parse(localStorage.getItem(storeKey)||'{}');
+   const data=batchWorker20713?{}:JSON.parse(localStorage.getItem(storeKey)||'{}');
    $('scoreSpacingPreset').value='original';
-     $('cameraAutoImpactV20531').checked=false;
+     $('cameraAutoImpactV20531').checked=false;$('impactTriggerV2076').value='octave';$('impactPitchV2076').value='48';$('impactNotesV2077').value='';$('impactEventsV2078').value='';$('impactVelocityV2076').value='88';$('impactRelativeV2076').checked=true;$('impactStyleV2076').value='heavy';$('impactStrengthV2076').value='100';
      $('cameraMelodyTargetV2054').value='all';$('cameraMelodyAlgorithmV2054').value='v2c';$('cameraMelodyVoiceV2054').value='';$('cameraMelodyStrengthV2054').value='35';
    if(!Object.keys(data).length)applyNewProjectDefaults();
    if(data.fxMode==='aurora'&&!data.lightColorMode){data.fxMode='bloom';data.lightColorMode='aurora';}
@@ -592,7 +597,7 @@
        const meta=await response.json();await loadProject(meta);localStorage.setItem(lastProjectKey,meta.id);
      }
      $('scoreSpacingPreset').value='original';
-     $('cameraAutoImpactV20531').checked=false;
+     $('cameraAutoImpactV20531').checked=false;$('impactTriggerV2076').value='octave';$('impactPitchV2076').value='48';$('impactNotesV2077').value='';$('impactEventsV2078').value='';$('impactVelocityV2076').value='88';$('impactRelativeV2076').checked=true;$('impactStyleV2076').value='heavy';$('impactStrengthV2076').value='100';
      $('cameraMelodyTargetV2054').value='all';$('cameraMelodyAlgorithmV2054').value='v2c';$('cameraMelodyVoiceV2054').value='';$('cameraMelodyStrengthV2054').value='35';
      for(const id of persistent){
        const node=$(id),value=preset.settings[id];if(value===undefined)continue;
@@ -617,6 +622,7 @@
    localStorage.setItem(videoPresetStoreKey,JSON.stringify(items));refreshVideoPresets();message('저장한 영상 설정을 삭제했습니다.');
  });
  function updateLabels(){
+   window.ScoreImpactPickerV2077?.sync();window.ScoreImpactEventEditorV2078?.sync();
    window.ScoreMelodyTrackingV2054?.syncUI();
    window.ScoreEngravingPresetsV15?.sync();
    for(const id of ['engravingStaffWidth', 'engravingStemWidth', 'engravingBeamWidth', 'engravingRoughness','engravingMaterialStrength','engravingLuminousStrength'])$(id+"Val").textContent=$(id).value+"%";
@@ -709,6 +715,7 @@
      const releaseEngravingV16=window.ScoreEngravingPerfV16?.beginMutation();
      try{await stage.setSettings(setting);}finally{releaseEngravingV16?.();}
      stage.seek(previewTime());
+     window.ScoreImpactEventEditorV2078?.sync();
      window.ScoreVisualEditor?.sync();window.ScoreEditor?.previewChanged();
      if(myRevision===revision)$('previewInfo').textContent='미리보기와 MP4: 같은 설정 · 같은 장면 엔진';
    }).catch(e=>{
@@ -1068,17 +1075,6 @@
    const file=$('backgroundFile').files?.[0];$('backgroundFile').value='';
    if(file)void setBackground(file);
  });
- const drop=$('paletteDropZone');
- for(const eventName of ['dragenter','dragover'])drop.addEventListener(eventName,event=>{
-   event.preventDefault();drop.classList.add('drag-over');
- });
- for(const eventName of ['dragleave','drop'])drop.addEventListener(eventName,event=>{
-   event.preventDefault();drop.classList.remove('drag-over');
-   if(eventName==='drop'){
-     const file=Array.from(event.dataTransfer?.files||[])[0];
-     if(file)void analyzePaletteImage(file);
-   }
- });
  $('paletteFromBackground').addEventListener('click',async()=>{
    if(!project?.background_filename)return;
    try{
@@ -1143,7 +1139,7 @@
    $('previewInfo').textContent=reason;
    const releaseEngravingV16=window.ScoreEngravingPerfV16?.beginMutation();
    try{await stage.load();}finally{releaseEngravingV16?.();}
-   stage.seek(previewTime()||0);
+   stage.seek(previewTime()||0);window.ScoreImpactEventEditorV2078?.sync();
    $('previewInfo').textContent='미리보기와 MP4: 같은 설정 · 같은 장면 엔진';
  }
  $('resetPreviewButton').addEventListener('click',()=>void rebuildPreview());
@@ -1173,13 +1169,13 @@
    if(portableSaveTimer!==null){clearTimeout(portableSaveTimer);portableSaveTimer=null;}
    activeProjectState=null;
    ++renderPollEpoch;
-   const previousStage=stage;stage=null;revision++;window.ScoreEditor?.bindStage(null);window.ScoreEditor?.restore(null);await window.ScoreMotionBit?.bindStage(null);window.ScoreMotionBit?.restore(null);await applySerial.catch(()=>{});
+   const previousStage=stage;stage=null;revision++;window.ScoreEditor?.bindStage(null);window.ScoreEditor?.restore(null);await applySerial.catch(()=>{});
    previousStage?.piano?.dispose();
    ++backgroundSerial;pendingBackgroundFile=null;
    window.ScoreVisualEditor?.setEditing(false);
    $('scoreEditOverlay').hidden=true;
    window.ScoreImpactShakeV20531?.clear(previousStage?.viewport);
-   $('cameraAutoImpactV20531').checked=false;
+   $('cameraAutoImpactV20531').checked=false;$('impactTriggerV2076').value='octave';$('impactPitchV2076').value='48';$('impactNotesV2077').value='';$('impactEventsV2078').value='';$('impactVelocityV2076').value='88';$('impactRelativeV2076').checked=true;$('impactStyleV2076').value='heavy';$('impactStrengthV2076').value='100';
      $('cameraMelodyTargetV2054').value='all';$('cameraMelodyAlgorithmV2054').value='v2c';$('cameraMelodyVoiceV2054').value='';$('cameraMelodyStrengthV2054').value='35';
    project=meta;clearPhrase205();++paletteSerial;$('paletteResults').hidden=true;window.ScoreFxGroups?.setPaletteProject?.(meta.id);window.ScoreStaffColors?.setProject(meta);window.ScoreMelodyHighlight?.setProject?.(meta.id);
    if(meta.has_score!==false&&!meta.staff_groups?.length)await window.ScoreStaffColors?.recoverCatalog?.(meta);
@@ -1188,10 +1184,6 @@
      if(!effectSettingIds.includes(id))continue;
      const node=$(id);if(node.type==='checkbox')node.checked=Boolean(value);else node.value=String(value);
    }
-   if(meta.background_filename){
-     ++paletteSerial;
-     $('paletteResults').hidden=true;
-   }else if(!paletteSourceFile)void showThemePalette();
    window.ScoreFxGroups?.syncLightingUi();
    window.ScoreFxGroups?.syncCustomColors();
    window.ScoreFxGroups?.syncPreview();
@@ -1203,7 +1195,7 @@
    // Project filenames are user data, not interface copy.
    $('projectTitle').setAttribute('data-i18n-ignore','');
    $('projectTitle').textContent=projectName;
-   const titleOverride=localStorage.getItem('scorevideo_title_override_'+meta.id);
+   const titleOverride=batchWorker20713?null:localStorage.getItem('scorevideo_title_override_'+meta.id);
    $('titleText').value=titleOverride!==null?titleOverride:projectName;
    const wasScoreUnavailable=$('scoreVisible').disabled;
    $('scoreVisible').disabled=!hasScore;
@@ -1231,7 +1223,7 @@
        else{audio.removeAttribute('src');audio.load();}
        // Generated MIDI projects preview in real time. Existing uploaded audio
        // remains an HTML media element; MP4/WebM export still requests WAV on demand.
-       if(window.ScoreLocalProjects?.enabled&&meta.generated_audio&&window.ScoreRealtimeSalamander?.Player){
+       if(!batchWorker20713&&window.ScoreLocalProjects?.enabled&&meta.generated_audio&&window.ScoreRealtimeSalamander?.Player){
          liveSampler=new window.ScoreRealtimeSalamander.Player(meta,{
            loadSample:(pitch,ctx)=>window.ScoreLocalProjects.getPianoSample(pitch,ctx),
            onState:()=>updatePlaybackUi()
@@ -1241,6 +1233,9 @@
    $('seek').max=meta.audio_duration_sec;$('seek').value=0;
    $('offset').value=0;$('pianoOffset').value=0;updateLabels();
    const storedRecord=window.ScoreLocalProjects?.enabled?await window.ScoreLocalProjects.openProject(meta.id):null;
+   if(storedRecord){
+     for(const key of ['background_filename','background_version','background_original_name'])meta[key]=storedRecord.meta[key];
+   }
    if(storedRecord?.state)await restoreProjectState(storedRecord.state);
    if(paletteArtworkURL){URL.revokeObjectURL(paletteArtworkURL);paletteArtworkURL=null;}
    paletteSourceFile=storedRecord?.paletteSource||null;
@@ -1252,6 +1247,7 @@
    }else{
      $('paletteArtworkPreview').hidden=true;$('paletteUploadHint').textContent=window.ScoreI18n?.t('palette.referencePlaceholder')||'▧ 색상 추출용 이미지 선택 또는 드래그 앤 드롭';$('paletteSetBackground').disabled=true;
    }
+   if(!meta.background_filename&&!paletteSourceFile)void showThemePalette();
    for(const id of ['playButton','previousMeasureButton','nextMeasureButton','restartButton','seek','exportButton','autoSyncButton'])$(id).disabled=false;
    $('webmRecordButton').disabled=true;
    $('autoSyncButton').disabled=Boolean(meta.generated_audio);
@@ -1260,7 +1256,7 @@
    $('placeholder').style.display='none';
    refreshBackground();resizePreview();
    stage=new window.ScoreStage.Stage({viewport:$('scoreViewport'),container:$('osmdContainer'),meta,settings:previewConfig()});
-   await stage.load();window.ScoreMelodyHighlight?.bindStage?.(stage);await window.ScoreMotionBit?.bindStage(stage);window.ScoreEditor?.bindStage(stage);
+   await stage.load();window.ScoreMelodyHighlight?.bindStage?.(stage);window.ScoreEditor?.bindStage(stage);
    const savedPlayhead=Math.max(0,Math.min(Number(activeProjectState?.preview?.playhead_sec)||0,Number(meta.audio_duration_sec)||0));
    if(savedPlayhead>0){try{setPreviewTime(savedPlayhead);}catch(_){}}
    stage.seek(savedPlayhead);$('seek').value=String(savedPlayhead);$('currentTime').textContent=fmt(savedPlayhead);
@@ -1268,7 +1264,7 @@
    $('webmRecordButton').disabled=Boolean(webmUnavailable);updateExportUi();
    void fetch(`/api/projects/${meta.id}/render-diagnostics`).then(r=>r.ok?r.json():null).then(report=>{if(project?.id===meta.id&&Number(report?.frame_processing_fps)>0){mp4MeasuredFps=Number(report.frame_processing_fps);updateExportUi();}}).catch(()=>{});
    $('cameraAutoStatus').textContent=hasScore?'프레이즈 시작, 화성, 강세와 음역 변화를 골라 부드러운 카메라 경로를 제안합니다. 수동 포인트는 유지됩니다.':'자동 포인트는 MusicXML 악보와 MIDI가 함께 있을 때 사용할 수 있습니다.';
-   renderCameraPointList();window.ScoreVisualEditor?.sync();syncInfo();refreshPortableAssets();refreshPerformance(true);
+   renderCameraPointList();window.ScoreImpactEventEditorV2078?.sync();window.ScoreVisualEditor?.sync();syncInfo();refreshPortableAssets();refreshPerformance(true);
    if(!activeProjectState)schedulePortableAutosave();
    $('previewInfo').textContent='미리보기와 MP4: 같은 설정 · 같은 장면 엔진';
    if(meta.score_alignment?.status==='needs-review'){
@@ -1347,31 +1343,43 @@
  });
  const portableLocal=()=>{
    if(!window.ScoreLocalProjects?.enabled)throw Error('프로젝트 ZIP 저장/열기는 브라우저 로컬 모드에서 지원합니다.');
-   if(performanceBusy)throw Error(pt('busy'));
+   if(performanceBusy||portableTransition||alignmentBusy||$('uploadButton').disabled)throw Error(pt('busy'));
    if(renderUiActive||offlineActive||webmRecorder)throw Error('영상 출력 중에는 프로젝트를 전환할 수 없습니다.');
  };
- function portableFilename(name){return String(name||'ScoreMotion').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim().slice(0,100)||'ScoreMotion';}
- // Archive name follows the original MusicXML filename, not its edited title.
- // The only automatic suffix is the active output aspect ratio.
- function portableArchiveName(record,state,override=''){
-   const meta=record?.meta||{},controls=state?.settings?.controls||{};
-   const source=override||((meta.has_score!==false&&meta.score_name)?meta.score_name:meta.midi_name)||'ScoreMotion';
-   const base=portableFilename(String(source).replace(/\.(?:musicxml|xml|mxl|mid|midi|scoremotion)$/i,''));
-   const aspect=String(controls.aspectRatio||$('aspectRatio')?.value||'16:9');
-   const custom=aspect==='custom';
-   const w=String(controls.customAspectWidth||$('customAspectWidth')?.value||'').replace(/[^0-9]/g,'');
-   const h=String(controls.customAspectHeight||$('customAspectHeight')?.value||'').replace(/[^0-9]/g,'');
-   const suffix=custom&&w&&h?`${w}x${h}`:aspect.replace(/:/g,'x').replace(/[^0-9x]/gi,'');
-   return portableFilename(`${base} (${suffix||'16x9'})`)+'.scoremotion';
+ // Name the download from the completed archive, not live UI or the edited title.
+ // Keep the aspect suffix intact even for very long or multibyte source names.
+ function portableArchiveName(manifest,override=''){
+   const assets=manifest?.assets||{},controls=manifest?.settings?.controls||{};
+   const original=role=>assets.entries?.[assets.bindings?.[role]]?.original_name;
+   const source=override||original('score')||original('midi')||'ScoreMotion';
+   let base=String(source).replace(/\.(?:musicxml|xml|mxl|mid|midi|scoremotion)$/i,'')
+     .replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,'_').trim().replace(/[. ]+$/g,'')||'ScoreMotion';
+   const aspect=String(controls.aspectRatio||'');
+   const positiveInt=value=>/^\d{1,8}$/.test(String(value??''))&&Number(value)>0?Number(value):0;
+   let ratio='';
+   if(['16:9','9:16','1:1','4:5','3:4','4:3','21:9'].includes(aspect))ratio=aspect.replace(':','x');
+   if(aspect==='custom'){
+     const w=positiveInt(controls.customAspectWidth),h=positiveInt(controls.customAspectHeight);
+     if(w&&h)ratio=`${w}x${h}`;
+   }
+   if(!ratio){
+     const [w,h]=String(controls.resolution||'').split('x').map(positiveInt);
+     if(w&&h){let a=w,b=h;while(b){const r=a%b;a=b;b=r;}ratio=`${w/a}x${h/a}`;}
+   }
+   const suffix=` (${ratio||'16x9'}).scoremotion`;
+   const encoder=new TextEncoder();let safeBase='',bytes=encoder.encode(suffix).length;
+   for(const ch of base){const length=encoder.encode(ch).length;if(bytes+length>240||Array.from(safeBase).length>=100)break;safeBase+=ch;bytes+=length;}
+   return (safeBase.trim().replace(/[. ]+$/g,'')||'ScoreMotion')+suffix;
  }
 
  function refreshPortableAssets(){
    const list=$('portableAssets');if(!list)return;
-   if(!project){list.textContent='';return;}
+   if(!project){list.textContent='';$('portableUndoReplace').disabled=true;return;}
+   $('portableUndoReplace').disabled=!window.ScoreLocalProjects?.canUndoReplace?.(project.id);
    const items=[['score',project.has_score?project.score_name:null],['midi',project.midi_name],
      ['audio',project.generated_audio?null:project.audio_name],['background',project.background_original_name||project.background_filename]];
    list.replaceChildren();for(const [role,name] of items){
-     if(!name)continue;const row=document.createElement('div');row.className='portable-asset-row';
+     if(!name)continue;const row=document.createElement('div');row.className='portable-asset-row';row.dataset.fileDrop='portableReplaceInput';row.dataset.fileDropRole=role;row.title=window.ScoreI18n?.t?.('fileDrop.hint')||'Drop a file';
      const label=document.createElement('strong');label.textContent=role.toUpperCase();
      const value=document.createElement('span');value.textContent=name;row.append(label,value);list.append(row);
    }
@@ -1386,10 +1394,10 @@
      const record=await window.ScoreLocalProjects.openProject(project.id);
      const current=serializeProjectState();
      const forkId=crypto.randomUUID().replace(/-/g,'');
-     const {blob}=await window.ScoreProjectIO.exportProject(record,{...current,project_name:name.trim()},
+     const {blob,manifest}=await window.ScoreProjectIO.exportProject(record,{...current,project_name:name.trim()},
        {forkId,forkFrom:record.id});
      const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;
-     link.download=portableArchiveName(record,current,name);document.body.append(link);link.click();link.remove();
+     link.download=portableArchiveName(manifest,name);document.body.append(link);link.click();link.remove();
      setTimeout(()=>URL.revokeObjectURL(url),60000);
      portableStatus(portableText('copyStarted','별도 프로젝트 ID를 가진 사본 다운로드를 요청했습니다.'));
    }catch(error){portableStatus(portableText('saveCopyFailed','사본 저장 실패: {error}',{error:error.message}),true);}finally{button.disabled=false;}
@@ -1401,18 +1409,20 @@
      portableStatus(portableText('inspecting','원본 파일과 편집 설정을 검사하고 있습니다…'));
      await applySerial;await backgroundTask;await paletteSaveTask;await saveCurrentProjectState();
      const record=await window.ScoreLocalProjects.openProject(project.id);
-     const {blob,warnings}=await window.ScoreProjectIO.exportProject(record,serializeProjectState());
+     const current=serializeProjectState();
+     const {blob,manifest,warnings}=await window.ScoreProjectIO.exportProject(record,current);
      const url=URL.createObjectURL(blob),link=document.createElement('a');
-     link.href=url;link.download=portableArchiveName(record,serializeProjectState());
+     link.href=url;link.download=portableArchiveName(manifest);
      document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
      portableStatus(portableText('downloadStarted','프로젝트 파일 다운로드를 요청했습니다 ({size}MB).',{size:(blob.size/1024/1024).toFixed(1)})+(warnings.length?' '+warnings.map(w=>w==='score_original_missing_legacy'?portableText('legacyScore','이전 프로젝트에는 원본 MXL이 없어 변환된 MusicXML을 대신 저장했습니다.'):w).join(' '):''));
    }catch(error){portableStatus(portableText('saveFailed','프로젝트 저장 실패: {error}',{error:error.message}),true);}finally{button.disabled=false;}
  });
  $('openPortableProject').addEventListener('change',async event=>{
    const file=event.target.files?.[0];if(!file)return;
-   const oldMeta=project,oldId=project?.id||null;let importedId=null;
+   const oldMeta=project,oldId=project?.id||null;let importedId=null,locked=false;
    try{
      portableLocal();if(!/\.scoremotion$/i.test(file.name))throw Error('.scoremotion 파일을 선택해 주세요.');
+     portableTransition=true;locked=true;document.querySelector('main').inert=true;pausePreview();await applySerial;await backgroundTask;await paletteSaveTask;
      if(oldId)await saveCurrentProjectState();
      portableStatus(portableText('verifying','ZIP 안전 검사와 원본 파일 SHA-256 검증 중…'));
      const result=await window.ScoreProjectIO.readArchive(file);
@@ -1424,38 +1434,40 @@
      if(importedId){try{await window.ScoreLocalProjects.forget(importedId);}catch(e){console.error('Import rollback:',e);}}
      if(oldMeta&&project?.id!==oldId){try{await loadProject(oldMeta);}catch(e){console.error('Restore previous project:',e);}}
      portableStatus(portableText('openFailed','프로젝트 열기 실패: {error}',{error:error.message}),true);
-   }finally{event.target.value='';}
+   }finally{if(locked){portableTransition=false;document.querySelector('main').inert=false;schedulePortableAutosave();}event.target.value='';}
  });
- let portableReplaceRole='';
+ let portableReplaceRole=$('portableReplaceRole').value;
  $('portableReplaceRole').addEventListener('change',()=>{portableReplaceRole=$('portableReplaceRole').value;});
  $('portableReplaceButton').addEventListener('click',()=>{
    try{portableLocal();if(!project)throw Error('먼저 프로젝트를 여세요.');
      portableReplaceRole=$('portableReplaceRole').value;
-     const accept={score:'.xml,.musicxml,.mxl',midi:'.mid,.midi',audio:'.wav,.mp3,.m4a,.aac,.flac,.ogg',background:'image/png,image/jpeg,image/webp',palette_source:'image/png,image/jpeg,image/webp'};
-     $('portableReplaceInput').accept=accept[portableReplaceRole]||'';
+     $('portableReplaceInput').accept=window.ScoreFileDropV207122?.accept(portableReplaceRole)||'';
      $('portableReplaceInput').click();
    }catch(error){portableStatus(error.message,true);}
  });
  $('portableReplaceInput').addEventListener('change',async event=>{
    const file=event.target.files?.[0];if(!file)return;
    const role=portableReplaceRole,button=$('portableReplaceButton'),oldMeta=project;
-   button.disabled=true;
+   button.disabled=true;let committed=false,locked=false;
    try{
-     portableLocal();await backgroundTask;await paletteSaveTask;await saveCurrentProjectState();portableStatus(portableText('replacing','새 파일을 검사한 뒤 기존 설정을 유지하며 교체하고 있습니다…'));
-     const result=await window.ScoreLocalProjects.replaceAsset(project.id,role,file);
+     portableLocal();if(!project)throw Error(portableText('replaceNoProject','먼저 프로젝트를 여세요.'));portableTransition=true;locked=true;document.querySelector('main').inert=true;pausePreview();await applySerial;await backgroundTask;await paletteSaveTask;await saveCurrentProjectState();portableStatus(portableText('replacing','새 파일을 검사한 뒤 기존 설정을 유지하며 교체하고 있습니다…'));
+     const result=await window.ScoreLocalProjects.replaceAsset(project.id,role,file);committed=true;
      await loadProject(result.meta);
      $('portableUndoReplace').disabled=false;
      portableStatus(portableText('replaced','{file} 교체 완료',{file:file.name})+(result.reviewRequired?' · '+portableText('needsReview','동기화·카메라 매핑은 재검토가 필요합니다.'):''));
    }catch(error){
-     if(oldMeta){try{const restored=await window.ScoreLocalProjects.undoReplace(oldMeta.id);await loadProject(restored);}catch(_){} }
+     if(committed&&oldMeta){try{const restored=await window.ScoreLocalProjects.undoReplace(oldMeta.id);await loadProject(restored);$('portableUndoReplace').disabled=true;}catch(rollback){console.error('Replace rollback failed:',rollback);} }
      portableStatus(portableText('replaceFailed','파일 교체 실패: {error}',{error:error.message}),true);
-   }finally{button.disabled=false;event.target.value='';}
+   }finally{if(locked){portableTransition=false;document.querySelector('main').inert=false;schedulePortableAutosave();}button.disabled=false;event.target.value='';}
  });
  $('portableUndoReplace').addEventListener('click',async()=>{
+   let locked=false;
    try{portableLocal();if(!project)throw Error('프로젝트가 없습니다.');
+     portableTransition=true;locked=true;document.querySelector('main').inert=true;pausePreview();await applySerial;await backgroundTask;await paletteSaveTask;await portableSaveSerial.catch(()=>{});
      const meta=await window.ScoreLocalProjects.undoReplace(project.id);await loadProject(meta);
      $('portableUndoReplace').disabled=true;portableStatus(portableText('undone','이전 원본 파일로 복원했습니다.'));
    }catch(error){portableStatus(portableText('undoFailed','교체 취소 실패: {error}',{error:error.message}),true);}
+   finally{if(locked){portableTransition=false;document.querySelector('main').inert=false;schedulePortableAutosave();}}
  });
  async function importProjectFiles(files,{backgroundFile=null}={}){
    $('uploadButton').disabled=true;$('demoButton').disabled=true;message(window.ScoreLocalProjects?.enabled?'브라우저에서 MIDI·MusicXML 분석 및 로컬 저장 중…':'파일 분석 및 필요한 피아노 음원 생성 중...');
@@ -1620,7 +1632,7 @@
    if(project.sync?.user_locks?.length&&!confirm(pt('clearConfirm')))return;
    performanceProposal=null;performanceUndo=null;const target=project;performanceBusy=true;refreshPerformance();
    try{const r=await fetch(`/api/projects/${target.id}/auto-sync`,{method:'DELETE'});if(!r.ok)throw Error('초기화 실패');
-     if(project!==target)return;project.sync=null;if(activeProjectState?.timeline?.synchronization){activeProjectState.timeline.synchronization.user_locks=[];activeProjectState.timeline.synchronization.review_state='valid';}stage?.setSync(null);if(stage?._spatialTimingDirty)queueApply();schedulePortableAutosave();syncInfo();refreshPerformance();message('싱크 초기화됨.');
+     if(project!==target)return;project.sync=null;if(activeProjectState?.timeline?.synchronization){activeProjectState.timeline.synchronization.user_locks=[];activeProjectState.timeline.synchronization.review_state='valid';}stage?.setSync(null);window.ScoreImpactEventEditorV2078?.sync();if(stage?._spatialTimingDirty)queueApply();schedulePortableAutosave();syncInfo();refreshPerformance();message('싱크 초기화됨.');
    }catch(e){message(e.message,true);}finally{performanceBusy=false;refreshPerformance();schedulePortableAutosave();}
  });
  function duration(){return liveSampler?liveSampler.duration:(Number.isFinite(audio.duration)?audio.duration:(Number(project?.audio_duration_sec)||0));}
@@ -1711,6 +1723,7 @@
  // Capture before the focused slider/colour/button swallows Space or arrows.
  // Actual text editing is exempt so titles can contain spaces and punctuation.
  window.addEventListener('keydown',e=>{
+   if(batchWorker20713||$('batchDialog20713')?.open)return;
    if(alignmentBusy||window.ScorePerformanceEditor?.isOpen())return;
    if(window.ScoreEditor?.handleKey(e))return;
    // Range inputs need their own arrow keys for 0.01-second sync tuning.
@@ -1857,7 +1870,6 @@
  $('exportButton').addEventListener('click',async()=>{
    if(performanceBusy){message(pt('busy'),true);return;}
    if(selectedExportMode()==='offline'){void startOfflineRender();return;}
-   if(window.ScoreMotionBit?.getState().enabled){message(window.ScoreI18n?.t('bit.offlineOnly')||'BIT requires browser MP4 export.',true);return;}
    if(!project||renderUiActive)return;const projectId=project.id,epoch=++renderPollEpoch;cancelReturnTime=null;activeDownloadJob=null;renderUiJob=null;legacyStartPending=true;legacyCancelPending=false;$('exportButton').disabled=true;$('downloadLink').hidden=true;
    if(offlineDownloadUrl){URL.revokeObjectURL(offlineDownloadUrl);offlineDownloadUrl=null;await window.ScoreOfflineExport.release();}
    setRenderUi(true,{state:'queued',message:'영상 설정 저장 중',progress:0});
@@ -1996,7 +2008,7 @@
  // The localization runtime updates static DOM content; export statuses are
  // calculated from live settings and must be rebuilt when locale changes.
  document.addEventListener('scorevideo:languagechange',updateExportUi);
- refreshVideoPresets();restoreSettings();void showThemePalette();void refreshOfflineSupport();window.addEventListener('resize',resizePreview);
+ refreshVideoPresets();restoreSettings();if(!batchWorker20713){void showThemePalette();void refreshOfflineSupport();}window.addEventListener('resize',resizePreview);
  if(typeof ResizeObserver!=='undefined'){
    let lastWidth=0,lastHeight=0;
    new ResizeObserver(entries=>{
@@ -2006,6 +2018,7 @@
    }).observe($('previewSurround'));
  }
  (async()=>{
+   if(batchWorker20713)return;
    const id=localStorage.getItem(lastProjectKey);if(!id)return;
    try{const r=await fetch(`/api/projects/${id}`);if(!r.ok)return;await loadProject(await r.json());
      const s=await fetch(`/api/projects/${id}/status`).then(r=>r.json());
@@ -2018,7 +2031,6 @@
  })();
  // SCOREMOTION_MELODY_BETA_V1
  window.ScoreMelodyHighlight?.init?.({getStage:()=>stage,onChange:()=>schedulePortableAutosave()});
- window.ScoreMotionBit?.init({onChange:()=>schedulePortableAutosave()});
  window.ScoreEditor?.init({onChange:()=>schedulePortableAutosave(),pause:pausePreview});
  document.addEventListener('scorevideo:languagechange',()=>window.ScoreMelodyHighlight?.bindStage?.(stage));
  // Adaptive Composition V206: explicit proposal / one settings commit / guarded undo.
@@ -2069,6 +2081,66 @@
    document.addEventListener('scorevideo:languagechange',()=>{if(draft)describe(draft.result);});
    window.ScoreCompositionEditorV206={report:()=>lastReport?JSON.parse(JSON.stringify(lastReport)):null};
  }
+ window.ScoreImpactPickerV2077?.mount({getStage:()=>stage,paused:previewPaused,pause:pausePreview,
+   blocked:()=>!project||!stage?.piano||renderUiActive||offlineActive||!!webmRecorder||performanceBusy||exportGeometry||window.ScoreCameraPointEditor?.active?.()||$('scoreEditOverlay')?.hidden===false||$('scoreEditorToggle')?.getAttribute('aria-pressed')==='true',commit:queueApply});
+ window.ScoreImpactEventEditorV2078?.mount({getStage:()=>stage,getTime:previewTime,seek:seekTo,pause:pausePreview,commit:queueApply,
+   blocked:()=>!project||!stage||renderUiActive||offlineActive||!!webmRecorder||performanceBusy||exportGeometry});
+ window.ScoreFileDropV207122?.mount({get:$,blocked:()=>performanceBusy||portableTransition||alignmentBusy||renderUiActive||offlineActive||!!webmRecorder||$('uploadButton').disabled,
+   onInvalidPicker:id=>{const i=inputIds.indexOf(id);if(i>=0)$(labelIds[i]).textContent=fileInputHints[i];},reportGlobal:message});
+ // Batch worker: the existing editor restores exactly the archived project,
+ // then uses the same export preparation and offline engine as manual export.
+ let batchUi=null;
+ if(batchWorker20713){
+   document.body.classList.add('batch-worker-v20713');
+   document.querySelector('.app').inert=true;
+   let cancelled=false,running=false,used=false,recordId=null;
+   const check=()=>{if(cancelled)throw Error('Cancelled');};
+   window.ScoreBatchWorkerV20713={
+     async render(file,progress){
+       if(used||running)throw Error('Batch worker already used');used=true;running=true;
+       try{
+         if(!window.ScoreLocalProjects?.transient)throw Error('Batch worker local isolation unavailable');
+         check();progress('loading',0);
+         const result=await window.ScoreProjectIO.readArchive(file);check();
+         validateProjectState(result.record.state);
+         const imported=await window.ScoreLocalProjects.importRecord(result.record);recordId=imported.id;
+         check();await loadProject(imported.meta);check();await applySerial;check();
+         const settings=config(),fps=settings.fps,ratio=$('aspectRatio').value==='custom'?`${$('customAspectWidth').value}:${$('customAspectHeight').value}`:$('aspectRatio').value;
+         const info=`${ratio} · ${settings.width}×${settings.height} · ${fps} fps`;
+         progress('loading',0,info);
+         const support=await window.ScoreOfflineExport.probe(settings.width,settings.height,fps,$('videoBitrate').value);check();
+         if(!support.supported)throw Error(support.reason);
+         if(!(project.generated_audio&&window.__scoreMotionParallelAudioEnabled!==false))await ensureLocalAudioReady(recordId);
+         check();await applySerial;await prepareExportStage();check();
+         progress('rendering',0,info);
+         const output=await window.ScoreOfflineExport.run({fps,quality:$('videoQuality').value,bitrate:$('videoBitrate').value,videoEngine:$('mp4EncoderEngine')?.value||'canvas',onProgress({completed=0,frameCount=1}){
+           progress('rendering',Math.min(98,Math.floor(completed/Math.max(1,frameCount)*100)),info);
+         }});
+         check();return output;
+       }finally{running=false;}
+     },
+     cancel(){cancelled=true;window.ScoreOfflineExport.cancel();},
+     async dispose(){
+       if(running)throw Error('Cannot dispose an active render');
+       let errors=[];const cleanup=async fn=>{try{await fn();}catch(e){errors.push(String(e?.message||e));}};
+       await cleanup(()=>window.ScoreOfflineExport.release());
+       await cleanup(()=>{pausePreview();cancelAnimationFrame(raf);cancelAnimationFrame(staffColorsRaf);if(portableSaveTimer!==null)clearTimeout(portableSaveTimer);});
+       await cleanup(()=>liveSampler?.dispose());liveSampler=null;
+       await cleanup(()=>{audio.removeAttribute('src');audio.load();});
+       await cleanup(()=>stage?.piano?.dispose());
+       await cleanup(()=>stage?.scoreGpu?.dispose());
+       await cleanup(()=>stage?.follower?.osmd?.dispose?.());
+       await cleanup(()=>{window.ScoreEditor?.bindStage(null);window.ScoreMelodyHighlight?.bindStage?.(null);$('osmdContainer').replaceChildren();});
+       for(const url of [paletteArtworkURL,backgroundPreviewURL])if(url)URL.revokeObjectURL(url);
+       if(recordId)await cleanup(()=>window.ScoreLocalProjects.forget(recordId));
+       stage=null;project=null;activeProjectState=null;batchCameraPoints20713=[];
+       if(errors.length)throw Error(errors.join('; '));
+     }
+   };
+ }else{
+   batchUi=window.ScoreBatchV20713.mount({blocked:()=>!window.ScoreLocalProjects?.enabled||performanceBusy||portableTransition||alignmentBusy||renderUiActive||offlineActive||!!webmRecorder||$('uploadButton').disabled||window.ScorePerformanceEditor?.isOpen(),pauseEditor:pausePreview,report:message});
+ }
+
  // A narrow debug hook to verify preview/export settings parity in browser tests.
  window.__scoreVideoDebug={serializeProjectState,restoreProjectState,validateProjectState,config,sceneOptions,getStage:()=>stage,resizePreview,transport,seekTo,moveByMeasure,measureAxis,visualEditor:()=>window.ScoreVisualEditor};
 })();

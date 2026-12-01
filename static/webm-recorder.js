@@ -154,7 +154,7 @@
  }
  async function createDiagnosticComposer(stage){
    if(!root.ScoreGpuComposer)throw Error('GPU 합성 모듈이 로드되지 않았습니다.');
-   return root.ScoreMotionBit?.getState().enabled?root.ScoreMotionBit.exportComposer(stage):root.ScoreGpuComposer.createDiagnosticComposer(stage);
+   return root.ScoreGpuComposer.createDiagnosticComposer(stage);
  }
  class Recorder{
    constructor(stage,{seconds=10,fps=30,audio=null,onProgress=()=>{},onFrame=()=>{}}={}){

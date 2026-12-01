@@ -1,5 +1,5 @@
 {
-  "count": 184,
+  "count": 192,
   "ids": [
     "aspectRatio",
     "customAspectHeight",
@@ -184,7 +184,15 @@
     "cameraMelodyTargetV2054",
     "cameraMelodyAlgorithmV2054",
     "cameraMelodyVoiceV2054",
-    "cameraMelodyStrengthV2054"
+    "cameraMelodyStrengthV2054",
+    "impactTriggerV2076",
+    "impactPitchV2076",
+    "impactNotesV2077",
+    "impactVelocityV2076",
+    "impactRelativeV2076",
+    "impactStyleV2076",
+    "impactStrengthV2076",
+    "impactEventsV2078"
   ],
   "types": {
     "aspectRatio": "string",
@@ -370,6 +378,14 @@
     "cameraMelodyTargetV2054": "string",
     "cameraMelodyAlgorithmV2054": "string",
     "cameraMelodyVoiceV2054": "string",
-    "cameraMelodyStrengthV2054": "string"
+    "cameraMelodyStrengthV2054": "string",
+    "impactTriggerV2076": "string",
+    "impactPitchV2076": "string",
+    "impactVelocityV2076": "string",
+    "impactRelativeV2076": "boolean",
+    "impactStyleV2076": "string",
+    "impactStrengthV2076": "string",
+    "impactNotesV2077": "string",
+    "impactEventsV2078": "string"
   }
 }

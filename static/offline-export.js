@@ -51,7 +51,7 @@
 
   async function engine(){
     if(!modulePromise){
-      const path=`/static/offline/offline.js?v=localaudio1&parallelAudio1${moduleAttempt?`&retry=${moduleAttempt}`:''}`;
+      const path=`/static/offline/offline.js?v=localaudio1&parallelAudio1&svgPrefetch20712=1${moduleAttempt?`&retry=${moduleAttempt}`:''}`;
       modulePromise=import(path).catch(async error=>{modulePromise=null;moduleAttempt++;throw await moduleFailure(error,path);});
     }
     await modulePromise;
@@ -67,7 +67,7 @@
       const api=await engine();
       if(cancelled)throw Error('Cancelled');
       const metrics=await api.run('full',{fps,fullSong:true,audioMode:'source',storage:'opfs',
-        pianoMode:'baseline',videoQuality:quality,videoBitrate:bitrate,maxEncodeInFlight,videoEngine});
+        pianoMode:'baseline',videoQuality:quality,videoBitrate:bitrate,maxEncodeInFlight:root.__scoreMotionExportLabV20712?.queue??maxEncodeInFlight,videoEngine,svgPrefetch:root.__scoreMotionExportLabV20712?.prefetch??false});
       if(cancelled){await api.release();throw Error('Cancelled');}
       const file=root.__offlineResult;
       if(!(file instanceof Blob)||file.size<4096){await api.release();throw Error('완성된 MP4 파일이 유효하지 않습니다.');}

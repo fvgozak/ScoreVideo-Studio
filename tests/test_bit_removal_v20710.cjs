@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),vm=require('node:vm');
+const base=path.resolve(process.argv[2]||'.'),read=p=>fs.readFileSync(path.join(base,p),'utf8');
+const retired=/ScoreMotionBit|scoremotion-bit\.(?:js|css)|bitToggle|bitPixelSize|bitStatus|bit-composer|bit\.offlineOnly|bit\.pixelSize/;
+for(const p of ['app.js','index.html','render.html','stage-runtime.js','score-editor.js','webm-recorder.js','cinematic/impact-picker-v2077.js','cinematic/impact-shake-v20531.js','cinematic/performance-diagnostics-v2079.js','offline/offline.js','gpu-composer.js'])assert(!retired.test(read('static/'+p)),p+' still references retired runtime');
+for(const p of ['scoremotion-bit.js','scoremotion-bit.css'])assert(!fs.existsSync(path.join(base,'static',p)),p+' still exists');
+for(const l of ['ko','ja','en'])assert(!Object.keys(JSON.parse(read(`static/locales/${l}.json`)).messages).some(k=>k.startsWith('bit.')));
+const app=read('static/app.js');assert(app.includes('delete extensions.bit_mode;'));assert(app.includes('delete activeProjectState.extensions.bit_mode;'));assert(app.includes('else stage?.seek(t);'));
+const rec=read('static/webm-recorder.js'),start=rec.indexOf(' async function createDiagnosticComposer(stage){'),end=rec.indexOf(' class Recorder{',start);assert(start>=0&&end>start);
+const stage={id:'s'},composer={id:'c'};let called=0;
+const context={root:{ScoreMotionBit:{getState:()=>{throw Error('retired module invoked')},exportComposer:()=>{throw Error('retired compositor invoked')}},ScoreGpuComposer:{createDiagnosticComposer:s=>{assert.equal(s,stage);called++;return composer;}}}};vm.createContext(context);vm.runInContext(rec.slice(start,end),context);
+(async()=>{assert.equal(await context.createDiagnosticComposer(stage),composer);assert.equal(called,1);delete context.root.ScoreGpuComposer;await assert.rejects(context.createDiagnosticComposer(stage),/GPU/);console.log('PASS: retired UI/assets/runtime removed; 3 locales; migration; normal GPU export selected even with legacy global present');})().catch(e=>{console.error(e);process.exitCode=1});

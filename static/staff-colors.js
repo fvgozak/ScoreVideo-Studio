@@ -125,7 +125,7 @@
    // project id to prevent a pending write leaking into the next project.
    if(persistTimer!==null){clearTimeout(persistTimer);persistTimer=null;}
    const id=projectId,payload=JSON.stringify(current);
-   const persist=()=>{if(id){try{localStorage.setItem(storageKey(id),payload);}catch(_){}}};
+   const persist=()=>{if(id&&!(window.parent!==window&&new URLSearchParams(location.search).has('scoremotion-batch-worker'))){try{localStorage.setItem(storageKey(id),payload);}catch(_){}}};
    if(immediate)persist();
    else persistTimer=setTimeout(()=>{persistTimer=null;persist();},220);
    notify();

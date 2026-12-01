@@ -59,12 +59,21 @@ for(const source of [badXml,badExternal,`<!DOCTYPE score-partwise [ ]><score-par
 }
 // Verify actual browser filename helper, not just an independently reimplemented rule.
 const script=await fs.readFile(resolve(base,'static/app.js'),'utf8');
-const begin=script.indexOf(' function portableFilename(name)'),finish=script.indexOf(' function refreshPortableAssets()',begin);
+const begin=script.indexOf(' function portableArchiveName('),finish=script.indexOf(' function refreshPortableAssets()',begin);
 assert(begin>0&&finish>begin,'archive naming function must exist');
-const archiveFilename=new Function('meta','controls','override',`const $=()=>null;${script.slice(begin,finish)};return portableArchiveName({meta},{settings:{controls}},override);`);
-assert.equal(archiveFilename({has_score:true,score_name:'Light on Water.musicxml',midi_name:'performance.mid'},{aspectRatio:'9:16'},''),'Light on Water (9x16).scoremotion');
-assert.equal(archiveFilename({has_score:true,score_name:'Étude.mxl'},{aspectRatio:'custom',customAspectWidth:'1080',customAspectHeight:'1920'},''),'Étude (1080x1920).scoremotion');
-assert.equal(archiveFilename({has_score:false,midi_name:'Only MIDI.mid'},{aspectRatio:'16:9'},''),'Only MIDI (16x9).scoremotion');
-assert.equal(archiveFilename({has_score:true,score_name:'Original.musicxml'},{aspectRatio:'1:1'},'Copy A'),'Copy A (1x1).scoremotion');
+const archiveFilename=new Function('manifest','override',`${script.slice(begin,finish)};return portableArchiveName(manifest,override);`);
+const manifest=(score,midi,controls)=>({assets:{bindings:{score:score?'s':null,midi:'m'},entries:{s:{original_name:score},m:{original_name:midi}}},settings:{controls},project_name:'Edited title'});
+assert.equal(archiveFilename(manifest('Light on Water.musicxml','performance.mid',{aspectRatio:'9:16'})),'Light on Water (9x16).scoremotion');
+assert.equal(archiveFilename(manifest('Étude.mxl','performance.mid',{aspectRatio:'custom',customAspectWidth:'1080',customAspectHeight:'1920'})),'Étude (1080x1920).scoremotion');
+assert.equal(archiveFilename(manifest(null,'Only MIDI.mid',{aspectRatio:'16:9'})),'Only MIDI (16x9).scoremotion');
+assert.equal(archiveFilename(manifest('Original.musicxml','test.mid',{aspectRatio:'1:1'}),'Copy A'),'Copy A (1x1).scoremotion');
+assert.equal(archiveFilename(pack.manifest),'Waltz in WaterLight (9x16).scoremotion');
+assert.equal(archiveFilename(await bundle.json('project.json')),'Waltz in WaterLight (9x16).scoremotion');
+for(const aspect of ['16:9','9:16','1:1','4:5','3:4','4:3','21:9']){
+ const name=archiveFilename(manifest('한글🎵'.repeat(200)+'.MUSICXML','test.mid',{aspectRatio:aspect}));
+ assert(name.endsWith(` (${aspect.replace(':','x')}).scoremotion`));assert(Buffer.byteLength(name)<=240);assert(!name.includes('�'));
+}
+assert.equal(archiveFilename(manifest('bad:name?.xml','test.mid',{resolution:'1080x1920'})),'bad_name_ (9x16).scoremotion');
+assert.equal(archiveFilename(manifest('Original.musicxml','test.mid',{aspectRatio:'custom',customAspectWidth:'5',customAspectHeight:'7'})),'Original (5x7).scoremotion');
 assert.equal(io.normalizeMusicXML('<score-partwise/>'),'<score-partwise/>');
 console.log('PASS optional audio & MusicXML DTD: generated WAV omitted, regenerated on import, upload preserved, native DTD allowed, ENTITY/external blocked');

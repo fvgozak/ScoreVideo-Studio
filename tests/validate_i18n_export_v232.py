@@ -48,16 +48,16 @@ with sync_playwright() as pw:
    window.v232Test.updateExportUi();
  }''')
  expected={
- 'ko':('150% 이상 악보 확대','고속 오프라인 MP4 시작','출력 예정:'),
- 'en':('score zoom of 150% or more','Start high-speed offline MP4','Planned export:'),
- 'ja':('楽譜の拡大率150%以上','高速オフライン MP4 を開始','書き出し予定:')}
+ 'ko':('OPFS 지원 확인 완료','고속 오프라인 MP4 시작','출력 예정:'),
+ 'en':('OPFS support confirmed','Start high-speed offline MP4','Planned export:'),
+ 'ja':('OPFS 対応確認済み','高速オフライン MP4 を開始','書き出し予定:')}
  for language,(warning,button,summary) in expected.items():
   page.locator('#languageSelect').select_option(language)
   page.wait_for_function('''values=>document.querySelector('#offlineSupportText').textContent.includes(values[0])
     &&document.querySelector('#exportButton').textContent.includes(values[1])
     &&document.querySelector('#selectedEngineSummary').textContent.includes(values[2])''',arg=[warning,button,summary])
   text=page.locator('#offlineSupportText').inner_text()
-  assert '3840×2160' in text and '60 fps' in text,text
+  assert '150%' not in text and '720p' not in text,text
   assert '$0' not in text
   assert page.locator('#exportEstimate').inner_text()
   assert page.locator('#exportButton span').inner_text()=='↗'
@@ -80,4 +80,4 @@ with sync_playwright() as pw:
   }''')
  assert not errors,errors
  browser.close()
-print('PASS v23.2 export i18n: ko/en/ja 4K60 zoom warning, button, compatibility mode, live updates')
+print('PASS v23.2 export i18n: ko/en/ja support status, button, compatibility mode, live updates')

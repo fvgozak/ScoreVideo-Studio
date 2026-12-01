@@ -3,6 +3,7 @@
 (function(root){
 'use strict';
 const params=new URLSearchParams(location.search);
+const transient=root.parent!==root&&params.has('scoremotion-batch-worker');
 // HTTPS deployments (including custom Pages domains) are browser-only.
 // Keep localhost FastAPI backwards-compatible unless explicitly opted in.
 const enabled=root.SCOREMOTION_LOCAL_ONLY===true||params.has('browser-local')||!params.has('python-backend')&&location.protocol==='https:'&&!['localhost','127.0.0.1'].includes(location.hostname);
@@ -27,6 +28,7 @@ function db(){
   return dbPromise;
 }
 async function store(record){
+  if(transient){memory.set(record.id,record);return;}
   const database=await db();return new Promise((resolve,reject)=>{
     const tx=database.transaction(STORE,'readwrite');tx.objectStore(STORE).put(record);
     tx.oncomplete=()=>{memory.set(record.id,record);resolve();};tx.onerror=()=>reject(tx.error);
@@ -58,7 +60,8 @@ async function repairStoredRepeatClefs(record){
 }
 const repeatClefLoads=new Map();
 async function load(id){
-  if(memory.has(id))return memory.get(id);
+  if(transient)return memory.has(id)?memory.get(id):null;
+  if(memory.has(id))return repairBackgroundMetadata(memory.get(id));
   if(repeatClefLoads.has(id))return repeatClefLoads.get(id);
   const job=(async()=>{const database=await db();return new Promise((resolve,reject)=>{
     const tx=database.transaction([STORE,STATE_STORE],'readonly');
@@ -68,7 +71,7 @@ async function load(id){
         let record=recordRequest.result||null;
         if(record){
           if(stateRequest.result?.state)record.state=stateRequest.result.state;
-          record=await repairStoredRepeatClefs(record);
+          record=repairBackgroundMetadata(await repairStoredRepeatClefs(record));
           if(memory.has(id))record=memory.get(id);
           else{memory.set(id,record);cacheAssets(record);}
         }
@@ -81,6 +84,7 @@ async function load(id){
   try{return await job;}finally{if(repeatClefLoads.get(id)===job)repeatClefLoads.delete(id);}
 }
 async function storeWithState(record){
+  if(transient){memory.set(record.id,record);return;}
   const database=await db();return new Promise((resolve,reject)=>{
     const tx=database.transaction([STORE,STATE_STORE],'readwrite');
     tx.objectStore(STORE).put(record);
@@ -88,6 +92,21 @@ async function storeWithState(record){
     else tx.objectStore(STATE_STORE).delete(record.id);
     tx.oncomplete=()=>{memory.set(record.id,record);resolve();};tx.onerror=()=>reject(tx.error);
   });
+}
+// The stored Blob, not derived metadata, is authoritative for image presence.
+// Older asset replacements retained the Blob but reset all three metadata fields.
+function repairBackgroundMetadata(record){
+  if(!record?.meta)return record;
+  const image=record.background,meta=record.meta;
+  if(image instanceof Blob){
+    const name=image.name||meta.background_original_name||meta.background_filename||'background.png';
+    meta.background_filename=meta.background_filename||name;
+    meta.background_original_name=meta.background_original_name||name;
+    meta.background_version=meta.background_version||image.lastModified||1;
+  }else{
+    meta.background_filename=null;meta.background_original_name=null;meta.background_version=null;
+  }
+  return record;
 }
 function assetUrl(id,kind){return urls.get(`${id}:${kind}`)||'';}
 function cacheAsset(id,kind,blob){
@@ -382,7 +401,9 @@ async function saveLegacySync(record,sync){
 }
 async function saveState(id,state){
   const record=await load(id);if(!record)throw Error('프로젝트가 존재하지 않습니다.');
-  const saved=structuredClone(state),database=await db();
+  const saved=structuredClone(state);
+  if(transient){record.state=saved;return;}
+  const database=await db();
   await new Promise((resolve,reject)=>{
     const tx=database.transaction(STATE_STORE,'readwrite');tx.objectStore(STATE_STORE).put({id,state:saved});
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
@@ -395,6 +416,7 @@ async function savePaletteSource(id,file){
   record.paletteSource=file||null;await store(record);
 }
 async function forget(id){
+  if(transient){audioJobs.delete(id);memory.delete(id);for(const kind of ['audio','background'])cacheAsset(id,kind,null);undoRecords.delete(id);return;}
   audioJobs.delete(id);
   const database=await db();await new Promise((resolve,reject)=>{
     const tx=database.transaction([STORE,STATE_STORE],'readwrite');
@@ -404,9 +426,9 @@ async function forget(id){
 }
 async function importRecord(candidate){
   if(!candidate?.meta||!candidate.midi||!candidate.audio)throw Error('복원할 프로젝트 데이터가 없습니다.');
-  candidate=await repairStoredRepeatClefs(candidate);
+  candidate=repairBackgroundMetadata(await repairStoredRepeatClefs(candidate));
   const oldId=candidate.id;let copied=false;
-  if(await load(oldId)){
+  if(transient||await load(oldId)){
     copied=true;candidate.id=crypto.randomUUID().replace(/-/g,'');
     candidate.meta={...candidate.meta,id:candidate.id};
     candidate.state={...candidate.state,extensions:{...(candidate.state?.extensions||{}),forked_from_project_id:oldId}};
@@ -443,33 +465,42 @@ async function replaceAsset(id,role,file){
     else updated.paletteSource=file;
   }else{
     const source=record.scoreOriginal||(record.score&&new File([record.score],record.meta.score_name?.replace(/\.mxl$/i,'.musicxml')||'legacy.musicxml',{type:'application/xml'}));
-    const oldAudio=record.meta.generated_audio?null:record.audio;
     const inputs={score:role==='score'?file:source,midi:role==='midi'?file:record.midi,
       audio:role==='audio'?file:role==='midi'&&record.meta.generated_audio?null:record.audio};
     updated=await createProject(inputs,{save:false,alignmentMode:record.meta.score_alignment?.requested_mode||'v1'});
     updated.id=id;updated.meta.id=id;
-    if(role==='score')updated.meta.generated_audio=record.meta.generated_audio;
+    if(role==='score'){
+      // Score-only replacement must not change the existing audio identity or axis.
+      for(const key of ['generated_audio','audio_name','audio_filename','audio_duration_sec'])updated.meta[key]=record.meta[key];
+    }
     updated.meta.effect_settings=record.meta.effect_settings;
-    updated.meta.sync=record.meta.sync;
+    const savedSync=record.state?.timeline?.synchronization?.midi_to_audio;
+    const priorSync=savedSync!==undefined?savedSync:(record.meta.sync??null);
+    updated.meta.sync=priorSync;
     updated.background=record.background;updated.paletteSource=record.paletteSource;
+    for(const key of ['background_filename','background_version','background_original_name'])updated.meta[key]=record.meta[key];
+    repairBackgroundMetadata(updated);
     updated.createdAt=record.createdAt;
-    updated.state=structuredClone(record.state||{});
-    if(updated.state.timeline?.synchronization){
+    updated.state=record.state?structuredClone(record.state):null;
+    if(updated.state?.timeline?.synchronization){
       updated.state.timeline.synchronization.review_state='needs-review';
-      updated.state.timeline.synchronization.midi_to_audio=record.meta.sync||updated.state.timeline.synchronization.midi_to_audio||null;
+      updated.state.timeline.synchronization.midi_to_audio=priorSync;
     }
     // Preserve the user's old anchors for review, but do not apply them to different audio/MIDI.
-    if((role==='midi'||role==='audio')&&record.meta.sync?.method==='performance-sync-v1'){
+    if((role==='midi'||role==='audio')&&priorSync){
       updated.meta.sync=null;
-      if(updated.state.timeline?.synchronization){const review=updated.state.timeline.synchronization;
-        review.previous_performance_sync=record.meta.sync;review.midi_to_audio=null;
-        review.user_locks=(record.meta.sync.user_locks||[]).map(l=>({...l,status:'needs-review'}));}
+      if(updated.state?.timeline?.synchronization){const review=updated.state.timeline.synchronization;
+        if(priorSync.method==='performance-sync-v1'){
+          review.previous_performance_sync=priorSync;
+          review.user_locks=(priorSync.user_locks||[]).map(l=>({...l,status:'needs-review'}));
+        }else review.previous_legacy_sync=priorSync;
+        review.midi_to_audio=null;
+      }
     }
-    if(updated.state.timeline?.camera)updated.state.timeline.camera.review_state='needs-review';
+    if(updated.state?.timeline?.camera)updated.state.timeline.camera.review_state='needs-review';
   }
   if(role==='background'||role==='palette_source')updated.state=record.state;
-  undoRecords.set(id,record);
-  try{await storeWithState(updated);audioJobs.delete(id);cacheAsset(id,'audio',updated.audio);cacheAsset(id,'background',updated.background);}catch(error){undoRecords.delete(id);throw error;}
+  await storeWithState(updated);undoRecords.set(id,record);audioJobs.delete(id);cacheAsset(id,'audio',updated.audio);cacheAsset(id,'background',updated.background);
   return {meta:updated.meta,role,reviewRequired:['score','midi','audio'].includes(role)};
 }
 async function undoReplace(id){
@@ -539,14 +570,14 @@ async function apiFetch(input,init={}){
   }catch(e){console.warn('ScoreMotion local API:',e);return error(e.message||e,400);}
 }
 root.fetch=apiFetch;
-root.ScoreLocalProjects={enabled:true,assetUrl,openProject:load,createProject,codec,request:apiFetch,generateAudio:generatedPianoAudio,
+root.ScoreLocalProjects={enabled:true,transient,assetUrl,openProject:load,createProject,codec,request:apiFetch,generateAudio:generatedPianoAudio,
       pianoSampleKey:pitch=>sampleName(Number(pitch)).name,
       getPianoSample:(pitch,context)=>{
         if(!context||typeof context.decodeAudioData!=='function')throw Error('실시간 피아노 디코더를 사용할 수 없습니다.');
         const anchor=sampleName(Number(pitch));
         return decodedSalamanderSample(anchor.name,anchor.sourcePitch,()=>context);
       },
-  commitPerformanceSync,saveState,savePaletteSource,importRecord,replaceAsset,undoReplace,reanalyzeAlignment,restoreAlignment,forget,ensureAudio,validateAudio:durationFromAudio,
+  commitPerformanceSync,saveState,savePaletteSource,importRecord,replaceAsset,undoReplace,canUndoReplace:id=>undoRecords.has(id),reanalyzeAlignment,restoreAlignment,forget,ensureAudio,validateAudio:durationFromAudio,
   async setStaffGroups(id,groups){
     const record=await load(id);if(!record)throw Error('프로젝트를 찾지 못했습니다.');
     record.meta.staff_groups=groups;await store(record);return groups;

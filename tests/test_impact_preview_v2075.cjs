@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const r=path.resolve(process.argv[2]||'.'),A=require(path.join(r,'static/cinematic/impact-shake-v20531.js'));
+const overlay={hidden:false},area={hidden:true},button={pressed:'false',getAttribute(k){assert.equal(k,'aria-pressed');return this.pressed;}};
+global.document={getElementById:id=>({scoreEditorOverlay:overlay,scoreEditOverlay:area,scoreEditorToggle:button}[id]||null)};
+const v={style:{translate:'',scale:'',transformOrigin:'top left',transform:'scale(.5)'},getBoundingClientRect:()=>({width:960,height:540})};
+const f={cameraMode:'follow',scrollMode:'horizontal',noteTriggers:[],cameraPoints:[],noteEvents:[{second:1,pitch:36,velocity:110},{second:1,pitch:48,velocity:105}],midiToAudio:t=>t};
+const stage={viewport:v,follower:f,settings:{width:1920,height:1080,autoImpact:true},time:1.04};
+assert.equal(A.report(stage).autoEvents,1);assert.equal(A.report(stage).previewBlockReason,null,'passive score warnings must not block impact');
+const pose=A.applyPreview(stage);assert(pose.active);assert.notEqual(v.style.scale,'');assert.equal(v.style.transform,'scale(.5)');
+button.pressed='true';assert.equal(A.report(stage).previewBlockReason,'score-editing');assert(!A.applyPreview(stage).active);assert.equal(v.style.scale,'');
+button.pressed='false';area.hidden=false;assert.equal(A.report(stage).previewBlockReason,'score-editing');assert(!A.applyPreview(stage).active);
+area.hidden=true;global.ScoreCameraPointEditor={active:()=>true};assert.equal(A.report(stage).previewBlockReason,'camera-point-editing');assert(!A.applyPreview(stage).active);delete global.ScoreCameraPointEditor;
+global.ScoreMotionBit={isPreviewCompositing:()=>true};assert.equal(A.report(stage).previewBlockReason,null);assert(A.applyPreview(stage).active);delete global.ScoreMotionBit;
+stage._impactPreviewDisabled=true;assert.equal(A.report(stage).previewBlockReason,'export-composer');assert(!A.applyPreview(stage).active);assert.deepEqual(A.pose(stage),pose);stage._impactPreviewDisabled=false;
+assert.deepEqual(A.applyPreview(stage),pose);stage.time=2;assert(!A.applyPreview(stage).active);assert.equal(v.style.scale,'');assert.equal(v.style.transformOrigin,'top left');
+for(const file of ['index.html','render.html'])assert(fs.readFileSync(path.join(r,'static',file),'utf8').includes('impact-shake-v20531.js?v=2.0.7.10'));
+console.log('PASS: passive overlay does not block normal preview; actual editing and export guards and restoration preserved');

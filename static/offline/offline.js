@@ -2,7 +2,7 @@
 import {Output, Mp4OutputFormat, BufferTarget, StreamTarget, NullTarget, CanvasSource, Quality} from './mediabunny.min.mjs';
 import {decodeProjectAudio,createAacSource,encodeAudioSamples} from './offline-audio.js?v=localaudio1';
 import {encodeGeneratedPianoAac} from './offline-generated-audio.js';
-import {VideoEncodeQueue} from './video-encode-queue.js';
+import {VideoEncodeQueue} from './video-encode-queue.js?v=20712';
 import {findDirectEncoderConfig,DirectVideoEncoderSource} from './direct-video-encoder.js';
 import {Mp4Diagnostics} from './mp4-diagnostics.js?v=packetbacklog1';
 
@@ -12,7 +12,7 @@ let cancelRequested=false,activeAbort=null,releaseResult=null;
 window.ScoreOfflinePrototype={
   cancel(){cancelRequested=true;activeAbort?.abort();},
   async release(){if(releaseResult){await releaseResult();releaseResult=null;}window.__offlineResult=null;},
-  async run(mode,{fps=30,seconds=30,fullSong=false,audioMode='none',storage='memory',cancelAtFrame=null,pianoMode='baseline',capturePixels=false,scoreGlow=true,startSeconds=0,videoQuality='high',videoBitrate='auto',maxEncodeInFlight=2,maxEncoderBacklog=48,opfsChunkMiB=4,videoEngine='canvas'}={}){
+  async run(mode,{fps=30,seconds=30,fullSong=false,audioMode='none',storage='memory',cancelAtFrame=null,pianoMode='baseline',capturePixels=false,scoreGlow=true,startSeconds=0,videoQuality='high',videoBitrate='auto',maxEncodeInFlight=2,maxEncoderBacklog=48,opfsChunkMiB=4,videoEngine='canvas',svgPrefetch=false}={}){
   await window.ScoreOfflinePrototype.release();
   window.__offlineLastMetrics=null;
   cancelRequested=false;
@@ -21,6 +21,7 @@ window.ScoreOfflinePrototype={
   if(mode!=='simple'&&!stage)throw Error('ScoreStage is not loaded');
   const width=mode==='simple'?1280:stage.settings.width,height=mode==='simple'?720:stage.settings.height;
   const composer=mode==='simple'?null:await window.ScoreWebmRecorder.createDiagnosticComposer(stage);
+  composer?.configurePrefetch?.(mode==='full'&&svgPrefetch===true);
   const canvas=composer?.canvas||document.createElement('canvas');canvas.width=width;canvas.height=height;
   // Inspect a live export frame without finishing the full song. This is the
   // actual GPU compositor canvas used by CanvasSource, not the editor preview.
@@ -50,7 +51,7 @@ window.ScoreOfflinePrototype={
       ),timeoutMs);})]);
     }finally{clearTimeout(timer);abortController.signal.removeEventListener('abort',onAbort);}
   }
-  let svgDecodes=0,svgCacheHits=0,visibleSvgTiles=0,rasterCachePeakBytes=0,pianoLayerInfo=[],keyboardCamera=null,keyboardPixelProbe=null;
+  let svgSliceStats=null,svgDecodes=0,svgCacheHits=0,visibleSvgTiles=0,rasterCachePeakBytes=0,pianoLayerInfo=[],keyboardCamera=null,keyboardPixelProbe=null;
   let output=null,source=null,directSource=null,videoQueue=null,completed=0,finalized=false,opfs=null,audioInfo=null,audioTrack=null,audioTask=null;
   let audioEncodeError=null,audioEncodeStats=null,audioEncodeMs=0,audioWaitMs=0;
   const generatedAudio=audioMode==='source'&&stage?.meta?.local_project===true&&stage?.meta?.generated_audio===true&&window.__scoreMotionParallelAudioEnabled!==false;
@@ -127,7 +128,11 @@ window.ScoreOfflinePrototype={
         window.__offlineEncoderAcceleration=acceleration;
         output.addVideoTrack(source,{frameRate:fps});
       }
-      videoQueue=new VideoEncodeQueue(source,{maxInFlight:maxEncodeInFlight,
+      // Larger submission queues are explicit 1080p-or-smaller canvas experiments.
+      // Keep raw packet backlog gating unchanged and the production default at 2.
+      if(!Number.isInteger(maxEncodeInFlight)||maxEncodeInFlight<1||maxEncodeInFlight>8)throw Error('maxEncodeInFlight must be between 1 and 8.');
+      const effectiveQueue=width*height>1920*1080||selectedEngine!=='canvas'?Math.min(maxEncodeInFlight,2):maxEncodeInFlight;
+      videoQueue=new VideoEncodeQueue(source,{maxInFlight:effectiveQueue,
         onComplete(frame,elapsed){times.encode[frame]=elapsed;},
         onSubmit(frame,elapsed){mp4Diagnostics.canvasSubmit(elapsed);}});
       if(audioInfo)audioTrack=createAacSource(output);
@@ -172,7 +177,7 @@ window.ScoreOfflinePrototype={
       times.scene.push(performance.now()-before);
       before=performance.now();
       if(composer){const metrics=await composer.compose(time);times.background.push(metrics.backgroundMs||0);times.piano.push(metrics.pianoMs||0);times.score.push(metrics.scoreMs||0);times.effects.push(metrics.effectsMs||0);times.svgDecode.push(metrics.svgDecodeMs||0);svgDecodes+=metrics.svgDecodes||0;
-        svgCacheHits+=metrics.tileCacheHits||0;visibleSvgTiles+=metrics.visibleTiles||0;
+        svgSliceStats=metrics.svgSliceStats||null;svgCacheHits+=metrics.tileCacheHits||0;visibleSvgTiles+=metrics.visibleTiles||0;
         rasterCachePeakBytes=Math.max(rasterCachePeakBytes,metrics.rasterCacheBytes||0);
         if(frame===0){pianoLayerInfo=metrics.pianoLayerInfo||[];keyboardCamera=metrics.keyboardCamera||null;
           keyboardPixelProbe=metrics.keyboardPixelProbe||null;}}
@@ -185,6 +190,7 @@ window.ScoreOfflinePrototype={
         times.encode.push(0);
         times.encodeBackpressure.push(await videoQueue.add(time,1/fps,frame));
       }else{times.encode.push(0);times.encodeBackpressure.push(0);}
+      if(frame+1<frameCount)composer?.prefetchNext?.();
       completed++;
       if(frame%20===0){
         const mean100=values=>{const tail=values.slice(-100);return +(tail.reduce((a,b)=>a+b,0)/Math.max(1,tail.length)).toFixed(2);};
@@ -239,8 +245,9 @@ window.ScoreOfflinePrototype={
       audioEncodeMs:+audioEncodeMs.toFixed(2),audioWaitMs:+audioWaitMs.toFixed(2),
       audioEncodedPackets:audioTrack?.packetCount||0,audio:audioEncodeStats,
       generatedAudio,generatedAudioProgress:window.__scoreMotionOfflineAudioProgress,
-      wallSec:+((performance.now()-started)/1000).toFixed(2),scene:summary(times.scene),compose:summary(times.compose),scoreOverlay:summary(times.scoreOverlay),scoreOverlayStats:null,staticHeads:null,titleDrawCalls:0,titleSkipped:0,background:summary(times.background),piano:summary(times.piano),pianoPaint:summary(times.pianoPaint),pianoCopy:summary(times.pianoCopy),pianoCalls:0,pianoResizes:0,pianoCopiedPixels:0,pianoDrawInfo:null,spriteCreates:0,spriteHits:0,spriteBuildMs:0,peakSpriteBytes:0,spriteEvictions:0,jsHeapStart,jsHeapPeak,jsHeapEnd:performance.memory?.usedJSHeapSize||null,score:summary(times.score),effects:summary(times.effects),svgDecode:summary(times.svgDecode),svgDecodes,svgCacheHits,visibleSvgTiles,rasterCachePeakBytes,pianoLayerInfo,keyboardCamera,keyboardPixelProbe,encode:summary(times.encode),encodeBackpressure:summary(times.encodeBackpressure),
-      encoderPacketWait:summary(times.encoderPacketWait),encoderBacklogLimit:backlogLimit,
+      wallSec:+((performance.now()-started)/1000).toFixed(2),scene:summary(times.scene),compose:summary(times.compose),scoreOverlay:summary(times.scoreOverlay),scoreOverlayStats:null,staticHeads:null,titleDrawCalls:0,titleSkipped:0,background:summary(times.background),piano:summary(times.piano),pianoPaint:summary(times.pianoPaint),pianoCopy:summary(times.pianoCopy),pianoCalls:0,pianoResizes:0,pianoCopiedPixels:0,pianoDrawInfo:null,spriteCreates:0,spriteHits:0,spriteBuildMs:0,peakSpriteBytes:0,spriteEvictions:0,jsHeapStart,jsHeapPeak,jsHeapEnd:performance.memory?.usedJSHeapSize||null,score:summary(times.score),effects:summary(times.effects),svgDecode:summary(times.svgDecode),svgDecodes,svgCacheHits,svgSliceStats,visibleSvgTiles,rasterCachePeakBytes,pianoLayerInfo,keyboardCamera,keyboardPixelProbe,encode:summary(times.encode),encodeBackpressure:summary(times.encodeBackpressure),
+      encoderPacketWait:summary(times.encoderPacketWait),encoderBacklogLimit:backlogLimit,requestedEncodeInFlight:maxEncodeInFlight,
+      svgPrefetchStats:composer?.prefetchStats?{...composer.prefetchStats,pending:composer.prefetchPool.size,reservedBytes:composer.prefetchBytes}:null,
       encodeMaxInFlight:videoQueue?.maxInFlight||0,encodePeakInFlight:videoQueue?.peakInFlight||0,
       finalizeMs:+finalizeMs.toFixed(2),videoDrainMs:+videoDrainMs.toFixed(2),readFileMs:+readFileMs.toFixed(2),
       mp4Diagnostics:mp4Diagnostics.snapshot()};

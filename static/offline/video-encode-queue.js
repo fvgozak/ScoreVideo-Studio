@@ -6,8 +6,8 @@
 export class VideoEncodeQueue {
   constructor(source,{maxInFlight=2,onComplete=()=>{},onSubmit=()=>{},now=()=>performance.now()}={}) {
     if(!source||typeof source.add!=='function')throw new TypeError('Video source must implement add().');
-    if(!Number.isInteger(maxInFlight)||maxInFlight<1||maxInFlight>3)
-      throw new RangeError('maxInFlight must be between 1 and 3.');
+    if(!Number.isInteger(maxInFlight)||maxInFlight<1||maxInFlight>8)
+      throw new RangeError('maxInFlight must be between 1 and 8.');
     this.source=source;this.maxInFlight=maxInFlight;this.onComplete=onComplete;this.onSubmit=onSubmit;this.now=now;
     this.pending=[];this.submitted=0;this.inFlight=0;this.peakInFlight=0;
   }
