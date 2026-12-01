@@ -5,7 +5,7 @@
 <link href="/static/project-io.css?v=portable1" rel="stylesheet"/><link href="/static/staff-colors.css?v=staffrestore20261120" rel="stylesheet"/><link href="/static/style.css?v=background1" rel="stylesheet"/><link href="/static/effects.css?v=background1&amp;compactSVG151=1" rel="stylesheet"/><link href="/static/stage.css?v=dynamic16h&amp;osmdFitV1=1&amp;compactSVG151=1" rel="stylesheet"/><link href="/static/workspace-ui.css?v=fxui4&amp;hideZoomReset1&amp;composition2061=1" rel="stylesheet"/><link rel="stylesheet" href="/static/melody-highlight.css?v=melodyBeta1">
 <link rel="stylesheet" href="/static/score-editor.css?v=1.5&scoreEditorV171"><link rel="stylesheet" href="/static/performance-editor.css?v=12"/><link rel="stylesheet" href="/static/cinematic/impact-picker-v2077.css?v=2077"/><link rel="stylesheet" href="/static/cinematic/impact-event-editor-v2078.css?v=2078"/>
 <link rel="stylesheet" href="/static/file-drop-v207122.css?v=2071221"/>
-<link rel="stylesheet" href="/static/batch-render-v20713.css?v=20713"/>
+<link rel="stylesheet" href="/static/batch-render-v20713.css?v=207132"/>
 </head>
 <body><div class="app">
 <header class="topbar"><div class="logo"><span class="logo-mark">𝄞</span><div><strong>ScoreMotion</strong><small>STUDIO 0.19.31</small></div></div>
@@ -461,6 +461,12 @@
  <div class="batch-row"><strong class="batch-grow" data-i18n="batch20713.progress">전체 진행률</strong><output id="batchPercent20713" data-i18n-ignore>0%</output></div><progress id="batchProgress20713" max="100" value="0"></progress>
  <div class="batch-row"><button type="button" class="batch-primary" id="batchStart20713" data-i18n="batch20713.start">렌더링 시작 / 계속</button><button type="button" id="batchPause20713" data-i18n="batch20713.pause">현재 영상 후 일시정지</button><button type="button" id="batchStop20713" data-i18n="batch20713.stop">작업 중단</button></div>
  <div class="batch-row"><button type="button" id="batchRetry20713" data-i18n="batch20713.retry">실패·취소 항목 재시도</button><button type="button" id="batchClear20713" data-i18n="batch20713.clear">목록 비우기</button><button type="button" id="batchReport20713" data-i18n="batch20713.report">결과 리포트</button></div>
+ <section id="batchDiag207132" aria-labelledby="batchDiagTitle207132">
+  <h3 id="batchDiagTitle207132" data-i18n="batch20713.diagTitle">렌더링 진단</h3>
+  <dl><div><dt data-i18n="batch20713.elapsed">전체 경과</dt><dd id="batchElapsed207132" data-i18n-ignore>—</dd></div><div><dt data-i18n="batch20713.jobTime">현재 작업 시간</dt><dd id="batchJobTime207132" data-i18n-ignore>—</dd></div><div><dt data-i18n="batch20713.idle">진행 변화 없음</dt><dd id="batchIdle207132" data-i18n-ignore>—</dd></div><div><dt data-i18n="batch20713.heap">JS 힙 (참고용)</dt><dd id="batchHeap207132" data-i18n-ignore>—</dd></div><div class="batch-diag-phase"><dt data-i18n="batch20713.phase">현재 단계</dt><dd id="batchPhase207132" data-i18n-ignore>—</dd></div></dl>
+  <small data-i18n="batch20713.heapHelp">JavaScript 힙만 측정합니다. GPU·전체 메모리 및 실제 해제 여부를 보증하지 않습니다.</small>
+  <p id="batchWarning207132" role="status" data-i18n-ignore></p>
+ </section>
  <p class="batch-hint" data-i18n="batch20713.help">저장된 설정으로 한 곡씩 출력합니다. 브라우저 탭을 열어 두고 절전 모드를 해제해 주세요.</p>
  <p id="batchNotice20713" class="batch-hint" role="status" aria-live="polite" data-i18n-ignore></p>
  <div id="batchFrame20713" hidden></div>
@@ -519,6 +525,6 @@
 <script src="/static/cinematic/impact-picker-v2077.js?v=2077&amp;cleanup20710=1"></script>
 <script src="/static/cinematic/impact-event-editor-v2078.js?v=2078"></script>
 <script src="/static/file-drop-v207122.js?v=2071221"></script>
-<script src="/static/batch-render-v20713.js?v=20713"></script>
-<script src="/static/app.js?batch20713=1&amp;v=2078&amp;cleanup20710=1&amp;assetRepair207121=1&amp;archiveName207122=1&amp;fileDrop207122=1&amp;portableDropUI2071221=1"></script>
+<script src="/static/batch-render-v20713.js?v=207132"></script>
+<script src="/static/app.js?batch207132=1&amp;batch20713=1&amp;v=2078&amp;cleanup20710=1&amp;assetRepair207121=1&amp;archiveName207122=1&amp;fileDrop207122=1&amp;portableDropUI2071221=1"></script>
 <!-- SCORE_EDITOR_V1_INSTALLED --><!-- SCORE_EDITOR_V12_INSTALLED --><!-- SCORE_EDITOR_V13_INSTALLED --><!-- SCORE_EDITOR_V131_INSTALLED --><!-- SCORE_EDITOR_V14_INSTALLED --><!-- SCORE_EDITOR_V15_INSTALLED --></body></html>

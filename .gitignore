@@ -47,6 +47,8 @@ static/*.bak*
 /static/staff-light-colors.js
 /tests/fixtures/
 /tests/validate_*.py
+!/tests/validate_batch_ui_v20713.py
+!/tests/validate_batch_render_v20713.py
 /tests/test_engraving_presets_installer_v15.py
 /tests/test_*_installer_*.py
 /tests/test_osmd_fit_v*.py

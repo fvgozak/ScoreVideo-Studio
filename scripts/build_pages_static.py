@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the entirely static Cloudflare Pages distribution.
 
-Replaces managed static/example assets while retaining dist/_headers and other
-root-level deployment files. No Python backend is bundled.
+Replaces managed static/example assets. Existing root-level deployment files
+are retained; a fresh build gets the versioned Pages headers.
 """
 from pathlib import Path
 import json
@@ -12,8 +12,12 @@ import shutil
 root = Path(__file__).resolve().parent.parent
 source = root / 'static'
 dest = root / 'dist'
+headers = root / 'deployment' / 'cloudflare' / '_headers'
 if not (source / 'index.html').is_file():
     raise SystemExit('Missing static/index.html')
+dest.mkdir(exist_ok=True)
+if not (dest / '_headers').exists():
+    shutil.copy2(headers, dest / '_headers')
 if (dest / 'static').exists():
     shutil.rmtree(dest / 'static')
 shutil.copytree(source, dest / 'static')

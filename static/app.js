@@ -2100,21 +2100,23 @@
        if(used||running)throw Error('Batch worker already used');used=true;running=true;
        try{
          if(!window.ScoreLocalProjects?.transient)throw Error('Batch worker local isolation unavailable');
-         check();progress('loading',0);
+         check();progress('loading',0,null,'archiveRead');
          const result=await window.ScoreProjectIO.readArchive(file);check();
          validateProjectState(result.record.state);
+         progress('loading',0,null,'importRecord');
          const imported=await window.ScoreLocalProjects.importRecord(result.record);recordId=imported.id;
-         check();await loadProject(imported.meta);check();await applySerial;check();
+         check();progress('loading',0,null,'restoreProject');await loadProject(imported.meta);check();await applySerial;check();
          const settings=config(),fps=settings.fps,ratio=$('aspectRatio').value==='custom'?`${$('customAspectWidth').value}:${$('customAspectHeight').value}`:$('aspectRatio').value;
          const info=`${ratio} · ${settings.width}×${settings.height} · ${fps} fps`;
-         progress('loading',0,info);
+         progress('loading',0,info,'probeEngine');
          const support=await window.ScoreOfflineExport.probe(settings.width,settings.height,fps,$('videoBitrate').value);check();
          if(!support.supported)throw Error(support.reason);
+         progress('loading',0,info,'prepareAudio');
          if(!(project.generated_audio&&window.__scoreMotionParallelAudioEnabled!==false))await ensureLocalAudioReady(recordId);
-         check();await applySerial;await prepareExportStage();check();
-         progress('rendering',0,info);
-         const output=await window.ScoreOfflineExport.run({fps,quality:$('videoQuality').value,bitrate:$('videoBitrate').value,videoEngine:$('mp4EncoderEngine')?.value||'canvas',onProgress({completed=0,frameCount=1}){
-           progress('rendering',Math.min(98,Math.floor(completed/Math.max(1,frameCount)*100)),info);
+         check();progress('loading',0,info,'prepareStage');await applySerial;await prepareExportStage();check();
+         progress('rendering',0,info,'engineRender');
+         const output=await window.ScoreOfflineExport.run({fps,quality:$('videoQuality').value,bitrate:$('videoBitrate').value,videoEngine:$('mp4EncoderEngine')?.value||'canvas',onProgress({completed=0,frameCount=1,phase='rendering'}){
+           progress('rendering',Math.min(98,Math.floor(completed/Math.max(1,frameCount)*100)),info,'engine.'+phase,{completed,frameCount});
          }});
          check();return output;
        }finally{running=false;}
@@ -2122,17 +2124,17 @@
      cancel(){cancelled=true;window.ScoreOfflineExport.cancel();},
      async dispose(){
        if(running)throw Error('Cannot dispose an active render');
-       let errors=[];const cleanup=async fn=>{try{await fn();}catch(e){errors.push(String(e?.message||e));}};
-       await cleanup(()=>window.ScoreOfflineExport.release());
-       await cleanup(()=>{pausePreview();cancelAnimationFrame(raf);cancelAnimationFrame(staffColorsRaf);if(portableSaveTimer!==null)clearTimeout(portableSaveTimer);});
-       await cleanup(()=>liveSampler?.dispose());liveSampler=null;
-       await cleanup(()=>{audio.removeAttribute('src');audio.load();});
-       await cleanup(()=>stage?.piano?.dispose());
-       await cleanup(()=>stage?.scoreGpu?.dispose());
-       await cleanup(()=>stage?.follower?.osmd?.dispose?.());
-       await cleanup(()=>{window.ScoreEditor?.bindStage(null);window.ScoreMelodyHighlight?.bindStage?.(null);$('osmdContainer').replaceChildren();});
+       let errors=[];const cleanup=async (label,fn)=>{try{await fn();}catch(e){errors.push(label+': '+String(e?.message||e));}};
+       await cleanup("offline export",()=>window.ScoreOfflineExport.release());
+       await cleanup("preview timers",()=>{pausePreview();cancelAnimationFrame(raf);cancelAnimationFrame(staffColorsRaf);if(portableSaveTimer!==null)clearTimeout(portableSaveTimer);});
+       await cleanup("sampler",()=>liveSampler?.dispose());liveSampler=null;
+       await cleanup("audio element",()=>{audio.removeAttribute('src');audio.load();});
+       await cleanup("piano",()=>stage?.piano?.dispose());
+       await cleanup("score GPU",()=>stage?.scoreGpu?.dispose());
+       await cleanup("OSMD",()=>stage?.follower?.osmd?.dispose?.());
+       await cleanup("editor bindings",()=>{window.ScoreEditor?.bindStage(null);window.ScoreMelodyHighlight?.bindStage?.(null);$('osmdContainer').replaceChildren();});
        for(const url of [paletteArtworkURL,backgroundPreviewURL])if(url)URL.revokeObjectURL(url);
-       if(recordId)await cleanup(()=>window.ScoreLocalProjects.forget(recordId));
+       if(recordId)await cleanup("transient project",()=>window.ScoreLocalProjects.forget(recordId));
        stage=null;project=null;activeProjectState=null;batchCameraPoints20713=[];
        if(errors.length)throw Error(errors.join('; '));
      }
