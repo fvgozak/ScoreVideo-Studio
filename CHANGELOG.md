@@ -14,6 +14,20 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-12-01 — 프로젝트 파일 작업과 출력 정리
+
+파일을 넣고 기존 프로젝트를 고치는 흐름을 손봤다. 여러 프로젝트를 차례로 출력하는 기능을 추가했고, 긴 악보를 확대해 출력할 때 SVG를 나누는 경로도 바꿨다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/dec749c).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| 파일·프로젝트 | 악보·MIDI·음원과 `.scoremotion` 파일을 드롭으로 받는다. 파일 형식과 크기를 먼저 확인한다. 프로젝트 안의 악보·MIDI·음원·배경·팔레트 이미지를 교체하고 직전 교체를 되돌릴 수 있다. 오래된 프로젝트에서 배경 이미지 자체는 남았지만 이름 정보가 비어 있던 경우도 복구한다. | [파일 입력](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/file-drop-v207122.js), [로컬 프로젝트](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/local-projects.js), [아카이브](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/project-io.js) |
+| 일괄 출력 | 여러 `.scoremotion` 파일을 별도 작업 화면에서 하나씩 열어 MP4로 저장한다. 기존 프로젝트 저장소와 작업 화면의 상태를 분리하고, 같은 이름의 결과 파일은 덮어쓰지 않는다. 실패한 작업의 재시도, 일시정지, 취소와 결과 보고서를 넣었다. | [작업 대기열](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/batch-render-v20713.js), [출력 연결](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/app.js) |
+| 악보·출력 성능 | 긴 악보 SVG를 필요한 구간으로 잘라 래스터화하고, 다음 프레임의 악보 이미지를 미리 준비할 수 있게 했다. 인코딩 대기열 범위와 캐시·디코딩 진단값을 추가했다. 출력 중단·완료 뒤 자원 정리도 보강했다. | [SVG 합성](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/gpu-composer.js), [브라우저 출력](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/offline/offline.js) |
+| 타건 충격 | 타건 음을 고르고 자동 충격 후보를 곡 안에서 확인·수정할 수 있게 했다. 트리거·강도·스타일을 조절하고 개별 이벤트를 제외하거나 복원한다. 건반 타건의 시간축을 사용하며 미리보기와 출력에 같은 충격 설정을 전달한다. | [충격 계산](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/cinematic/impact-shake-v20531.js), [이벤트 편집](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/cinematic/impact-event-editor-v2078.js) |
+| BIT 모드 정리 | 11월 27일에 넣었던 픽셀아트 BIT 모드를 제거했다. 예전 프로젝트는 열 수 있지만 저장할 때 `extensions.bit_mode` 값은 제외한다. 다른 확장 값과 `project.json`의 `schema_version: 1`은 유지한다. | [프로젝트 상태](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/static/app.js), [호환 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/dec749c/tests/test_bit_removal_v20710.cjs) |
+
+확인한 것: 파일 교체·드롭, 일괄 출력 대기열, BIT 제거, 카메라 충격, 프로젝트 저장 왕복, SVG 합성·출력 파이프라인, 세 언어 키와 정적 빌드 검사가 통과했다. 브라우저에서 번역 상태와 출력 문구도 확인했다. 여러 실제 곡의 일괄 MP4 출력과 전곡 화면 비교는 별도 확인이 필요하다.
+
 ## 2026-11-30 — 카메라 조작, 멜로디 추적, 악보 발광
 
 카메라 이동과 음표 포인트 설정을 한 화면에서 다루기 쉽게 정리했다. 멜로디를 따라가는 세로 구도와 타건 충격, 트릴 발광을 추가했고, 화면 구도는 분석 결과를 보고 직접 적용하도록 만들었다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/f2302e6).
