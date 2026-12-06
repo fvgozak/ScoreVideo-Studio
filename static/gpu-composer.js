@@ -149,7 +149,53 @@
  // horizontal slice. Keep every other node, all defs and original paint order.
  // Unsupported SVG features or dynamic reveal fall back to the legacy path.
  const SLICE_MARGIN=128,SLICE_MIN_WIDTH=8192,SLICE_MAX_XML=8*1024*1024;
- function buildSliceTemplate(svg,stage,css,variant){
+ // MapLibre-style visible tile queries with a local Flatbush range index.
+ // Do not split text, external references, paint servers, effects, or transforms.
+ const SPATIAL_TAGS172=new Set(['g','path','line','polyline','polygon','rect','circle','ellipse']);
+ const SPATIAL_STYLE172=new Set(['fill','fill-opacity','fill-rule','stroke','stroke-opacity','stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','opacity','paint-order','visibility','display','color','shape-rendering']);
+ const SPATIAL_GEOM172=new Set(['x','y','x1','x2','y1','y2','width','height','r','rx','ry','cx','cy']);
+ function safePaint172(el){
+   for(const a of el.attributes){const k=a.localName,v=a.value;
+     if(k==='id'||k==='class'||k.startsWith('data-')||k==='xmlns'||k==='style'||k==='d'||k==='points')continue;
+     if(SPATIAL_GEOM172.has(k)){if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(v))return false;continue;}
+     if(!SPATIAL_STYLE172.has(k)||/url\s*\(|var\s*\(|%/i.test(v))return false;
+   }
+   for(const k of el.style||[]){if(k.startsWith('--'))continue;if(!SPATIAL_STYLE172.has(k)||/url\s*\(|var\s*\(|%/i.test(el.style.getPropertyValue(k)))return false;}
+   return true;
+ }
+ function computedPaint172(e){
+   const s=getComputedStyle(e),sw=parseFloat(s.strokeWidth),ml=parseFloat(s.strokeMiterlimit);
+   return s.display!=='none'&&s.transform==='none'&&(!s.translate||s.translate==='none')&&(!s.rotate||s.rotate==='none')&&(!s.scale||s.scale==='none')&&s.filter==='none'&&s.clipPath==='none'&&s.maskImage==='none'&&s.mixBlendMode==='normal'&&s.vectorEffect==='none'&&/^[0-9.]+(?:px)?$/.test(s.strokeWidth)&&Number.isFinite(sw)&&sw>=0&&sw<=24&&Number.isFinite(ml)&&ml>=1&&ml<=4;
+ }
+ function safeGroup172(node,refs){return node.localName==='g'&&!(node.id&&refs.has(node.id))&&safePaint172(node)&&computedPaint172(node)&&!node.matches('.score-note-moving,.score-glowing,.score-minimal-active,.camera-point-selectable,.camera-point-hit');}
+ function safeBounds172(node,ancestors,inverse,refs){
+   if(ancestors.some(a=>a.hasAttribute('transform')||a.matches('[filter],[mask],[clip-path],[vector-effect]')||/(?:transform|filter|mask|clip-path|shadow|marker|mix-blend-mode|vector-effect)\s*:/i.test(a.getAttribute('style')||'')||!computedPaint172(a)))return {reason:'ancestor'};
+   const all=[node,...node.querySelectorAll('*')];
+   for(const e of all){
+     if(!SPATIAL_TAGS172.has(e.localName))return {reason:'text-or-resource'};
+     if(e.id&&refs.has(e.id))return {reason:'reference'};
+     if(!safePaint172(e)||e.matches('.score-note-moving,.score-glowing,.score-minimal-active,.camera-point-selectable,.camera-point-hit'))return {reason:'paint-or-transform'};
+     if(!computedPaint172(e))return {reason:'computed-paint'};
+   }
+   try{
+     const b=node.getBBox(),m=inverse.multiply(node.getScreenCTM());
+     if(![b.x,b.y,b.width,b.height,m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite)||b.width<0||b.height<0||Math.abs(m.a-1)>1e-5||Math.abs(m.d-1)>1e-5||Math.abs(m.b)>1e-5||Math.abs(m.c)>1e-5)return {reason:'bounds'};
+     const pts=[b.x,b.x+b.width].flatMap(x=>[b.y,b.y+b.height].map(y=>[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f]));
+     // Generous root-space padding covers supported stroke caps/joins and AA.
+     // Bounds are not used at extreme raster downscales (see sliceXml).
+     const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);return {bounds:[Math.min(...xs)-SLICE_MARGIN,Math.min(...ys)-SLICE_MARGIN,Math.max(...xs)+SLICE_MARGIN,Math.max(...ys)+SLICE_MARGIN]};
+   }catch(_){return {reason:'bounds'};}
+ }
+ async function equalRaster172(a,b,w,h){
+   if(!(w>0&&h>0)||w*h*4>8*1048576)return false;
+   const c=document.createElement('canvas');c.width=w;c.height=h;
+   try{const ctx=c.getContext('2d',{willReadFrequently:true});if(!ctx)return false;
+     ctx.drawImage(a,0,0);const x=ctx.getImageData(0,0,w,h).data;ctx.clearRect(0,0,w,h);ctx.drawImage(b,0,0);const y=ctx.getImageData(0,0,w,h).data;
+     for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false;return true;
+   }finally{c.width=c.height=0;}
+ }
+ function knownCss172(css){let h=2166136261;for(let i=0;i<css.length;i++)h=Math.imul(h^css.charCodeAt(i),16777619);return css.length===11713&&(h>>>0)===3002193674;}
+ function buildSliceTemplate(svg,stage,css,variant,spatial=false){
    const view=svg.viewBox?.baseVal;
    if(!view||!Number.isFinite(view.width)||view.width<SLICE_MIN_WIDTH||!stage.follower?.container?.contains(svg)||
       variant!=='live'||stage.settings.effects.drawScore||stage.follower.scoreEditorDrawingPreview||
@@ -170,35 +216,106 @@
    // sanitizedSvg inserts a stylesheet at the root; staffline order is unchanged.
    const copyStaff=[...copy.children].filter(el=>el.matches('g.osmd-staffline'));
    const slots=[];let inverse;
+   const audit={measures:measures.length,wholeSlots:0,partialMeasures:0,partialSlots:0,
+     retained:{},fixedChars:0,slotChars:0,defsChars:0,styleChars:0};
+   const retain=(reason,node)=>{const entry=audit.retained[reason]||=( {count:0,chars:0} );entry.count++;entry.chars+=serializer.serializeToString(node).length;};
+   const putSlot=(nodes,left,right,bounds=null)=>{
+     if(!nodes.length)return;
+     const index=slots.length;slots.push({left,right,xml:nodes.map(n=>serializer.serializeToString(n)).join(''),...(bounds?{spatial:bounds}:{})});
+     nodes[0].replaceWith(document.createComment(`SM20711_SLOT_${index}`));
+     for(const n of nodes.slice(1))n.remove();
+   };
+   // Only the built-in stylesheet is used here. Structural selectors or
+   // sibling-dependent CSS would make removal of children unsafe.
+   // The built-in editor-only empty list rule cannot affect the score.
+   const partialCss=svg.querySelector('.camera-point-list')||svg.matches('.camera-point-list')?css:
+     css.replace('.camera-point-list:empty{display:none}','');
+   const partialAllowed=root.__scoreMotionDisableSvgResource1666!==true&&
+     !/:(?:nth-[\w-]+|first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|has|empty)\b|[+~](?=[^{}]*\{)/i.test(partialCss);
+
    try{inverse=svg.getScreenCTM().inverse();}catch(_){return null;}
+   const spatialAudit={eligible:0,eligibleChars:0,splitGroups:0,retained:{},reason:null};
+   const spatialPairs=[];
+   if(spatial){
+     if(!partialAllowed||!knownCss172(css)||typeof root.ScoreMotionFlatbushRange!=='function'||svg.hasAttribute('data-engraving-material-v13')||svg.hasAttribute('data-engraving-luminous-v14')||!['classic','modern','jazz','manuscript','ink-sketch'].includes(stage.settings.scene.notationStyle))spatialAudit.reason='unsafe-or-unavailable';
+     else{
+       const roots=[...svg.children],clones=[...copy.children].filter(n=>n.localName!=='style');
+       if(roots.length!==clones.length)spatialAudit.reason='root-mapping';
+       else for(let i=0;i<roots.length;i++)if(!roots[i].matches('g.osmd-staffline'))spatialPairs.push([roots[i],clones[i],[svg]]);
+     }
+   }
    for(let i=0;i<staff.length;i++){
      const a=staff[i],b=copyStaff[i];if(!b||a.children.length!==b.children.length)return null;
      const originalChildren=[...a.children],clonedChildren=[...b.children];
      for(let j=0;j<originalChildren.length;j++){
-       const g=originalChildren[j],clone=clonedChildren[j];if(!g.matches('g.vf-measure'))continue;
-       // Text may use different fonts in the standalone SVG image. Retain it.
-       if(g.querySelector('text,textPath,tspan')||[g,...g.querySelectorAll('[id]')].some(e=>references.has(e.id)))continue;
-       if([g,a].some(e=>e.hasAttribute('filter')||e.style.filter)||clone.querySelector('[style*="filter"],[style*="marker"],[style*="shadow"],[style*="vector-effect"]'))continue;
+       const g=originalChildren[j],clone=clonedChildren[j];if(!g.matches('g.vf-measure')){if(spatial&&!spatialAudit.reason)spatialPairs.push([g,clone,[a,svg]]);continue;}
+       // Text may use different fonts in the standalone SVG image. Keep every
+       // text-bearing child intact; only cull eligible geometry siblings.
+       const hasText=!!g.querySelector('text,textPath,tspan');
+       if([g,...g.querySelectorAll('[id]')].some(e=>references.has(e.id))){retain('referenced',clone);continue;}
+       const canPartial=hasText&&partialAllowed&&
+         ![g,a,svg].some(e=>e.matches('[transform],[mask],[clip-path],[filter]')||
+           /(?:transform|mask|clip-path|filter|shadow|marker|mix-blend-mode)\s*:/i.test(e.getAttribute('style')||''));
+       if(hasText&&!canPartial){retain('text',clone);continue;}
+       if([g,a].some(e=>e.hasAttribute('filter')||e.style.filter)||clone.querySelector('[style*="filter"],[style*="marker"],[style*="shadow"],[style*="vector-effect"]')){retain('effects',clone);continue;}
        // Reject unbounded widths / percentage-based geometry in this group.
        let unsafe=false;
        for(const el of [clone,...clone.querySelectorAll('*')]){
+         if(canPartial&&['text','textPath','tspan'].includes(el.localName))continue;
          if(!['g','path','line','polyline','polygon','rect','circle','ellipse','title','desc'].includes(el.localName)){unsafe=true;break;}
+         // A partial measure must not have a mask/clip/filter-dependent subtree.
+         if(canPartial&&(el.matches('[mask],[clip-path],[filter]')||/(?:mask|clip-path|filter|shadow|marker|mix-blend-mode)\s*:/i.test(el.getAttribute('style')||''))){unsafe=true;break;}
          const width=el.style?.strokeWidth||el.getAttribute('stroke-width');
          if(width&&(!/^[0-9.]+(?:px)?$/.test(width)||parseFloat(width)>24)){unsafe=true;break;}
          for(const attr of ['x','y','x1','x2','y1','y2','width','height','r','rx','ry','cx','cy'])if((el.getAttribute(attr)||'').includes('%'))unsafe=true;
        }
-       if(unsafe)continue;
+       if(unsafe){retain('geometry',clone);continue;}
        let bounds,m;
-       try{bounds=g.getBBox();m=inverse.multiply(g.getScreenCTM());}catch(_){continue;}
-       if(!bounds||!(bounds.width>0)||Math.abs(m?.a)>2||Math.abs(m?.c)>2||![bounds.x,bounds.y,bounds.width,bounds.height,m.a,m.c,m.e].every(Number.isFinite))continue;
+       try{bounds=g.getBBox();m=inverse.multiply(g.getScreenCTM());}catch(_){retain('bounds',clone);continue;}
+       if(!bounds||!(bounds.width>0)||Math.abs(m?.a)>2||Math.abs(m?.c)>2||![bounds.x,bounds.y,bounds.width,bounds.height,m.a,m.c,m.e].every(Number.isFinite)){retain('bounds',clone);continue;}
        const xs=[bounds.x,bounds.x+bounds.width].flatMap(x=>[bounds.y,bounds.y+bounds.height].map(y=>m.a*x+m.c*y+m.e));
        const left=Math.min(...xs)-SLICE_MARGIN,right=Math.max(...xs)+SLICE_MARGIN;
-       // Keep original namespace declarations in the serialized fragment.
-       const index=slots.length;slots.push({left,right,xml:serializer.serializeToString(clone)});
-       clone.replaceWith(document.createComment(`SM20711_SLOT_${index}`));
+       // Keep original namespace declarations and paint order. A partial
+       // measure uses its original conservative full-measure bounds for each
+       // contiguous geometry run, never text's standalone font bounds.
+       if(!hasText){putSlot([clone],left,right);audit.wholeSlots++;}
+       else{
+         let run=[],added=0;
+         const flush=()=>{if(run.length){putSlot(run,left,right);added++;run=[];}};
+         for(const child of [...clone.childNodes]){
+           if(child.nodeType===1&&['g','path','line','polyline','polygon','rect','circle','ellipse'].includes(child.localName)&&
+              !child.querySelector('text,textPath,tspan,title,desc')&&!child.matches('[mask],[clip-path],[filter]'))run.push(child);
+           else{flush();if(child.nodeType===1)retain('textOrOtherChild',child);}
+         }
+         flush();if(added){audit.partialMeasures++;audit.partialSlots+=added;}
+       }
      }
    }
    if(slots.length<8)return null;
+   let spatialIndex=null,spatialIds=[];
+   if(spatial&&!spatialAudit.reason){
+     // Preserve group shells and paint order. For a wide/mixed group, recurse
+     // only through an independently safe, unreferenced group. No changes
+     // inside measures; text, masks, paint servers and unknown nodes remain.
+     const eligible=[];let visited=0,overflow=false;
+     function visit(node,clone,ancestors,depth=0){
+       if(++visited>200000){overflow=true;return;}
+       const v=safeBounds172(node,ancestors,inverse,references);
+       const children=[...node.children],copies=[...clone.children];
+       if(depth<8&&children.length>1&&children.length===copies.length&&v.reason!=='ancestor'&&(!v.bounds||v.bounds[2]-v.bounds[0]>SLICE_MIN_WIDTH/2)&&safeGroup172(node,references)){
+         spatialAudit.splitGroups++;
+         for(let i=0;i<children.length&&!overflow;i++)visit(children[i],copies[i],[node,...ancestors],depth+1);
+       }else if(v.bounds)eligible.push([clone,v.bounds]);
+       else{const e=spatialAudit.retained[v.reason]||={count:0,chars:0};e.count++;e.chars+=serializer.serializeToString(clone).length;}
+     }
+     for(const [node,clone,ancestors] of spatialPairs){visit(node,clone,ancestors);if(overflow)break;}
+     if(overflow){eligible.length=0;spatialAudit.reason='object-limit';}
+     if(eligible.length&&eligible.length<=200000){
+       spatialIndex=new root.ScoreMotionFlatbushRange(eligible.length);
+       for(const [clone,b] of eligible){spatialIndex.add(...b);spatialIds.push(slots.length);putSlot([clone],b[0],b[2],b);spatialAudit.eligible++;spatialAudit.eligibleChars+=slots.at(-1).xml.length;}
+       spatialIndex.finish();
+     }else spatialAudit.reason||='no-eligible-geometry';
+   }
    // Root crop attributes are inserted into a tiny root shell per tile. No
    // regex edits to arbitrary SVG attributes or path data are required.
    const shell=copy.cloneNode(false);shell.appendChild(document.createComment('SM20711_BODY'));
@@ -207,18 +324,27 @@
    if(parts.length!==slots.length*2+1)return null;
    const chars=body.length+slots.reduce((n,t)=>n+t.xml.length,0);
    if(chars>SLICE_MAX_XML)return null;
-   return {shell,parts,slots,chars};
+   audit.fixedChars=parts.filter((_,i)=>i%2===0).reduce((n,p)=>n+p.length,0);
+   audit.slotChars=slots.reduce((n,t)=>n+t.xml.length,0);
+   for(const node of copy.querySelectorAll('defs,style')){
+     if(node.parentElement?.closest('defs,style'))continue;
+     audit[node.localName==='defs'?'defsChars':'styleChars']+=serializer.serializeToString(node).length;
+   }
+   return {shell,parts,slots,chars,audit,spatialIndex,spatialIds,spatialAudit,spatialChecks:0};
  }
- function sliceXml(template,crop,box){
+ function sliceXml(template,crop,box,spatial=true){
    const {shell,parts,slots}=template;applySvgCrop(shell,crop,box);
    const xml=new XMLSerializer().serializeToString(shell),marker='<!--SM20711_BODY-->';
    const split=xml.indexOf(marker);if(split<0)throw Error('SVG slice shell missing');
-   let body=parts[0],kept=0;
-   for(let i=1;i<parts.length;i+=2){const slot=slots[Number(parts[i])];
-     if(slot.right>=box.left&&slot.left<=box.left+box.width){body+=slot.xml;kept++;}
+   const index=spatial&&template.spatialIndex&&box.width/crop.width<=64&&box.height/crop.height<=64?template.spatialIndex:null;
+   const found=index?new Set(index.search(box.left,box.top,box.left+box.width,box.top+box.height).map(i=>template.spatialIds[i])):null;
+   let body=parts[0],kept=0,savedChars=0,culled=0;
+   for(let i=1;i<parts.length;i+=2){const id=Number(parts[i]),slot=slots[id];
+     const show=slot.spatial?(!found||found.has(id)):(slot.right>=box.left&&slot.left<=box.left+box.width);
+     if(show){body+=slot.xml;kept++;}else if(slot.spatial){savedChars+=slot.xml.length;culled++;}
      body+=parts[i+1];
    }
-   return {xml:xml.slice(0,split)+body+xml.slice(split+marker.length),kept,total:slots.length};
+   return {xml:xml.slice(0,split)+body+xml.slice(split+marker.length),kept,total:slots.length,savedChars,culled};
  }
  class GPUComposer{
    constructor(app,PIXI,stage){
@@ -273,7 +399,101 @@
      else if(source instanceof HTMLCanvasElement) sprite.texture.source.update();
      return sprite;
    }
+   configureSvg165(deviceMemory){
+     const original=this.maxTileBytes,MiB=1048576;
+     if(this.svg165||!Number.isFinite(original)||original<=0||!this.tileCache||typeof this.getSvg!=='function'||typeof this.pruneTiles!=='function')throw Error('Unsupported SVG cache contract');
+     // The old 128 -> 256 MiB increase is below the observed ~395 MiB
+     // protected working set. On devices reporting >=8 GiB, permit up to
+     // 512 MiB of retained raster cache; never shrink a native budget.
+     const budget=Number(deviceMemory)>=8?Math.max(original,512*MiB):original;
+     this.maxTileBytes=budget;
+     const p=this.svg165={enabled:true,pipelineRevision:'2.0.7.16.6.2',originalBudgetBytes:original,budgetBytes:budget,
+       batches:0,requests:0,misses:0,decodeWallMs:0,maxConcurrent:0,scans:0,eligibleMisses:0,skippedLiveReveal:0,skippedSize:0,skippedSingle:0,
+       cameraScans:0,cameraBatches:0,oversizedScans:0,oversizedBatches:0,skippedFuturePrefetch:0,
+       prepared:0,reused:0,unverified:0,pruneCalls:0,actualBudgetBytes:null,budgetMismatches:0,peakBeforePruneBytes:0,peakAfterPruneBytes:0,overBudgetPruneCalls:0};
+     // Instrument the real decoder and eviction function, not a second cache.
+     // Weak keys never retain decoded images beyond their native lifecycle.
+     const prepared=new WeakMap(),nativeGet=this.getSvg,nativePrune=this.pruneTiles;
+     this.svg1661Prepared=prepared;
+     this.getSvg=async function(...args){
+       const image=await nativeGet.apply(this,args);
+       const hit=image&&prepared.get(image);
+       if(hit&&hit.frame===this.frameNumber){
+         prepared.delete(image);p.reused++;
+         hit.metrics.svg165ExtraRequests=(hit.metrics.svg165ExtraRequests||0)+1;
+       }
+       return image;
+     };
+     this.pruneTiles=function(...args){
+       const bytes=()=>Math.max(0,(Number(this.tileBytes)||0)+(Number(this.smallSvgBytes)||0));
+       const before=bytes(),actual=this.maxTileBytes;
+       const result=nativePrune.apply(this,args),after=bytes();
+       p.pruneCalls++;p.actualBudgetBytes=actual;
+       if(actual!==budget)p.budgetMismatches++;
+       p.peakBeforePruneBytes=Math.max(p.peakBeforePruneBytes,before);
+       p.peakAfterPruneBytes=Math.max(p.peakAfterPruneBytes,after);
+       if(after>actual)p.overBudgetPruneCalls++;
+       return result;
+     };
+   }
+   async prefetchVisible165(tiles,svg,stage,r,sx,sy,isDrawMask,metrics,camera=false){
+     const p=this.svg165;
+     if(!p||!tiles.length||this.isClosed)return;
+     p.scans++;if(camera)p.cameraScans++;else p.oversizedScans++;
+     // Future-frame prefetch has its own two-request budget. Keep the two
+     // mechanisms mutually exclusive until separately benchmarked.
+     if(this.prefetchEnabled){p.skippedFuturePrefetch++;return;}
+     // Do not touch a live animated reveal without a stable separate mask.
+     if(!isDrawMask&&stage.settings.effects.drawScore&&!stage.follower?.scoreEditorDrawingPreview){p.skippedLiveReveal++;return;}
+     const signature=this.svgSignature(svg,stage),id=this.svgIdentity(svg),tasks=[],seen=new Set();
+     const variants=isDrawMask?['staff','full']:['live'];
+     const fullPxWidth=r.width*sx,fullPxHeight=r.height*sy;
+     // Plan over the entire visible set of THIS svg, not adjacent pairs.
+     // Stable distinct cache keys, bounded per-image size, no future frames.
+     for(const tile of tiles){
+       // Camera tiles have a canonical score-local grid: never rebuild their
+       // keys or crop geometry from the transformed destination rectangle.
+       // These are exactly the descriptors consumed by the raster loop.
+       const logicalKey=camera?tile.key:`${tile.ix}:${tile.iy}:${tile.width.toFixed(2)}:${tile.height.toFixed(2)}:${fullPxWidth.toFixed(2)}:${fullPxHeight.toFixed(2)}`;
+       const crop=camera?tile.crop:{full:r,visible:tile.visible,width:Math.ceil(tile.width),height:Math.ceil(tile.height)};
+       if(!(crop.width>0&&crop.height>0)||crop.width*crop.height*4>8*1048576){p.skippedSize++;continue;}
+       for(const variant of variants){
+         const key=`${id}:${variant}:${logicalKey}`,cached=this.tileCache.get(key);
+         if(seen.has(key))continue;seen.add(key);
+         if(cached?.signature===signature&&cached.revision===0)continue;
+         tasks.push({crop,logicalKey,variant,key});
+       }
+     }
+     p.eligibleMisses+=tasks.length;
+     if(tasks.length%2)p.skippedSingle++;
+     for(let i=0;i+1<tasks.length;i+=2){
+       const pair=tasks.slice(i,i+2),before=performance.now(),misses=this.cacheMisses;
+       // Keep both promises settled before returning or throwing. The normal
+       // raster loop retains its original placement and reveal-mask order.
+       const results=await Promise.allSettled(pair.map(t=>Promise.resolve().then(()=>this.getSvg(svg,stage,this.css,t.crop,t.logicalKey,t.variant))));
+       const elapsed=performance.now()-before,decoded=Math.max(0,this.cacheMisses-misses);
+       p.batches++;if(camera)p.cameraBatches++;else p.oversizedBatches++;p.requests+=2;p.misses+=decoded;p.decodeWallMs+=elapsed;p.maxConcurrent=2;
+       metrics.svgDecodes+=decoded;metrics.svgDecodeMs+=elapsed;
+       // Account only extra cache hits, including actual draw consumption.
+       metrics.svg165ExtraRequests=(metrics.svg165ExtraRequests||0)+Math.max(0,2-decoded);
+       const failed=results.find(x=>x.status==='rejected');if(failed)throw failed.reason;
+       // No claim of optimization unless the native decoder really created
+       // both entries, and the actual raster loop later uses those images.
+       if(decoded!==2){p.unverified+=2;continue;}
+       for(let j=0;j<2;j++){
+         const t=pair[j],image=results[j].value,entry=this.tileCache.get(t.key);
+         if(!image||entry?.image!==image||entry.signature!==signature||entry.revision!==0||entry.usedFrame!==this.frameNumber||this.svg1661Prepared.has(image)){p.unverified++;continue;}
+         this.svg1661Prepared.set(image,{frame:this.frameNumber,metrics});p.prepared++;
+       }
+     }
+   }
+   setPipelineDiagnostic163(direct=false){
+     this.pipeline163={direct:!!direct,calls:0,bytes:0,mirrorMs:0,directCalls:0,renderMs:0};
+   }
    mirrorCanvas(source){
+     const profile=this.pipeline163;
+     if(profile){profile.calls++;if(profile.direct){profile.directCalls++;return source;}}
+     const mirrorStart=profile?performance.now():0;
      let entry=this.canvasMirrors.get(source);
      if(!entry||entry.canvas.width!==source.width||entry.canvas.height!==source.height){
        const canvas=document.createElement('canvas');
@@ -286,6 +506,7 @@
      entry.context.globalCompositeOperation='copy';
      entry.context.drawImage(source,0,0,source.width,source.height);
      entry.context.globalCompositeOperation='source-over';
+     if(profile){profile.bytes+=source.width*source.height*4;profile.mirrorMs+=performance.now()-mirrorStart;}
      return entry.canvas;
    }
    place(source,box,group=this.root,alpha=1){
@@ -313,6 +534,18 @@
      let id=this.svgIds.get(svg);
      if(!id){id=++this.nextSvgId;this.svgIds.set(svg,id);}
      return id;
+   }
+   // Keep a bounded geometry trace, not full key lists or score contents.
+   trackSvgGrid1666(svg,path,grid,r,sx,sy){
+     const audit=this.sliceStats.gridAudit1666||={version:'2.0.7.16.6.6',observations:0,changes:0,overflow:0,paths:{},entries:[],transitions:[]};
+     audit.observations++;audit.paths[path]=(audit.paths[path]||0)+1;
+     const id=this.svgIdentity(svg);let e=audit.entries.find(x=>x.svg===id);
+     const state={path,grid,client:[svg.clientWidth,svg.clientHeight],scale:[sx,sy].map(v=>+v.toFixed(6)),rect:[r.width,r.height].map(v=>+v.toFixed(2))};
+     const key=JSON.stringify([path,grid]);
+     if(!e){if(audit.entries.length>=8){audit.overflow++;return;}e={svg:id,observations:0,changes:0,first:state,last:state,key};audit.entries.push(e);}
+     e.observations++;
+     if(e.key!==key){e.changes++;audit.changes++;if(audit.transitions.length<16)audit.transitions.push({frame:this.frameNumber,svg:id,from:e.last,to:state});e.key=key;}
+     e.last=state;
    }
    svgSignature(svg,stage){
      const s=stage.settings,e=s.effects,p=e.minimalPalette;
@@ -351,6 +584,10 @@
        }
        excess-=entry.bytes;this.disposeRaster(entry.image);
      }
+   }
+   configureSpatial172(enabled){
+     this.spatial172=enabled===true;
+     if(this.spatial172)this.sliceStats.spatial172={version:'2.0.7.17.2',enabled:true,templates:0,indexed:0,eligible:0,eligibleChars:0,splitGroups:0,retained:{},fallbacks:{},culledTiles:0,culledObjects:0,savedChars:0,checkedTiles:0,checkedPixels:0,mismatches:0,validationMs:0};
    }
    configurePrefetch(enabled){this.prefetchEnabled=enabled===true;this.prefetchStats.enabled=this.prefetchEnabled;}
    recordRasterMiss(key){
@@ -448,12 +685,24 @@
        }
        if(!this.sliceTemplates.has(rasterVariant)){
          let template=null;const started=performance.now();
-         try{template=buildSliceTemplate(svg,stage,css,rasterVariant);}catch(_){/* legacy fallback */}
+         try{template=buildSliceTemplate(svg,stage,css,rasterVariant,this.spatial172);}catch(_){if(this.spatial172)try{template=buildSliceTemplate(svg,stage,css,rasterVariant);}catch(_){/* legacy fallback */}}
+         if(this.spatial172){const a=stats.spatial172,t=template?.spatialAudit;a.templates++;
+           if(template?.spatialIndex){a.indexed++;a.eligible+=t.eligible;a.eligibleChars+=t.eligibleChars;a.splitGroups+=t.splitGroups;}
+           else{const k=t?.reason||'legacy-or-build';a.fallbacks[k]=(a.fallbacks[k]||0)+1;}
+           for(const [k,v] of Object.entries(t?.retained||{})){const e=a.retained[k]||={count:0,chars:0};e.count+=v.count;e.chars+=v.chars;}
+         }
          this.sliceTemplates.set(rasterVariant,template);stats.templateBuildMs+=performance.now()-started;
-         if(template)stats.templates++;
+         if(template){stats.templates++;
+           const audit=stats.resourceAudit1666||=( {version:'2.0.7.16.6.6',templates:0,fixedChars:0,slotChars:0,defsChars:0,styleChars:0,measures:0,wholeSlots:0,partialMeasures:0,partialSlots:0,retained:{},recent:[]} );
+           if(template.audit){const t=template.audit;audit.templates++;
+             for(const k of ['fixedChars','slotChars','defsChars','styleChars','measures','wholeSlots','partialMeasures','partialSlots'])audit[k]+=t[k];
+             for(const [k,v] of Object.entries(t.retained)){const e=audit.retained[k]||={count:0,chars:0};e.count+=v.count;e.chars+=v.chars;}
+             if(audit.recent.length<8)audit.recent.push({svg:this.svgIdentity(svg),...t});
+           }
+         }
        }
        const template=this.sliceTemplates.get(rasterVariant);
-       if(template)try{sliced=sliceXml(template,crop,box);xml=sliced.xml;}catch(_){this.sliceTemplates.set(rasterVariant,null);}
+       if(template)try{sliced=sliceXml(template,crop,box);xml=sliced.xml;}catch(error){if(this.spatial172&&template.spatialIndex)throw Error('Spatial SVG query failed: '+String(error?.message||error));this.sliceTemplates.set(rasterVariant,null);}
      }
      const legacy=()=>{const copy=sanitizedSvg(svg,stage,css,rasterVariant);if(crop)applySvgCrop(copy,crop,box);return new XMLSerializer().serializeToString(copy);};
      if(xml===null)xml=legacy();
@@ -461,10 +710,22 @@
      const decodeStarted=performance.now();
      try{image=await svgImage(xml);}catch(error){
        if(!sliced)throw error;
+       if(this.spatial172&&sliced?.culled>0)throw Error("Spatial SVG decode failed: "+String(error?.message||error));
        this.sliceTemplates.set(rasterVariant,null);sliced=null;stats.retries++;
        xml=legacy();image=await svgImage(xml);
      }
      stats.imageDecodeMs+=performance.now()-decodeStarted;
+     if(this.spatial172&&sliced?.culled>0){
+       const a=stats.spatial172,t=this.sliceTemplates.get(rasterVariant);
+       if(t.spatialChecks<3){const start=performance.now();let reference=null,ok=false;
+         try{reference=await svgImage(sliceXml(t,crop,box,false).xml);ok=await equalRaster172(reference,image,Math.ceil(crop.width),Math.ceil(crop.height));}
+         catch(_){ok=false;}
+         finally{reference?.close?.();a.validationMs+=performance.now()-start;}
+         if(!ok){a.mismatches++;image.close?.();throw Error('Spatial SVG tile parity failed');}
+         t.spatialChecks++;a.checkedTiles++;a.checkedPixels+=Math.ceil(crop.width)*Math.ceil(crop.height);
+       }
+       a.culledTiles++;a.culledObjects+=sliced.culled;a.savedChars+=sliced.savedChars;
+     }
      }
      stats.xmlChars+=xml.length;
      if(sliced){stats.sliced++;stats.groupsKept+=sliced.kept;stats.groupsTotal+=sliced.total;}
@@ -796,6 +1057,7 @@
          // Other SVG overlays and unzoomed modes retain the original path.
          const stable=zoomMode&&follower.container?.contains(svg)?cameraTiles(svg,r,visible,sx,sy,maxTexture):null;
          if(stable){
+           if(stable.length)this.trackSvgGrid1666(svg,'camera',stable[0].key.split(':').slice(0,6).join(':'),r,sx,sy);
            if(this.prefetchEnabled&&!settings.effects.drawScore&&stable.length&&this.frameNumber%8===1){
              // One adjacent canonical column, not an extra stage.seek or render.
              const edge=Math.max(...stable.map(t=>t.rect.left+t.rect.width));
@@ -803,19 +1065,25 @@
              this.prefetchCandidates.push(...next.slice(0,8).map(tile=>({svg,tile})));
            }
            metrics.visibleTiles+=stable.length;
+           if(this.svg165)await this.prefetchVisible165(stable,svg,stage,r,sx,sy,isDrawMask,metrics,true);
            for(const tile of stable){const d=tile.rect;
              await raster(tile.crop,tile.key,{x:(d.left-base.left)*sx,y:(d.top-base.top)*sy,width:d.width*sx,height:d.height*sy});
            }
          }else if(oversized){
+           this.trackSvgGrid1666(svg,'oversized',`${fullPxWidth.toFixed(2)}:${fullPxHeight.toFixed(2)}:${Math.min(TILE_PX,maxTexture)}`,r,sx,sy);
            const tiles=tileRange(r,visible,sx,sy,Math.min(TILE_PX,maxTexture));
            metrics.visibleTiles+=tiles.length;
+           if(this.svg165)await this.prefetchVisible165(tiles,svg,stage,r,sx,sy,isDrawMask,metrics);
            for(const tile of tiles){
              const crop={full:r,visible:tile.visible,width:Math.ceil(tile.width),height:Math.ceil(tile.height)};
              const box={x:(tile.visible.left-base.left)*sx,y:(tile.visible.top-base.top)*sy,
                width:tile.width,height:tile.height};
              await raster(crop,`${tile.ix}:${tile.iy}:${tile.width.toFixed(2)}:${tile.height.toFixed(2)}:${fullPxWidth.toFixed(2)}:${fullPxHeight.toFixed(2)}`,box);
            }
-         }else await raster(null,'whole',this.rectOf(svg,base,sx,sy));
+         }else{
+           this.trackSvgGrid1666(svg,'whole',`${width}:${height}`,r,sx,sy);
+           await raster(null,'whole',this.rectOf(svg,base,sx,sy));
+         }
        }
        if(drawEnabled&&this.drawOverlayGroup.children.length){
          // Staff lines remain visible all the time. The symbol layer is
@@ -922,7 +1190,9 @@
        }
      }
      if(impact)impact.applyGpu(this.root,impact.pose(stage,time),w,h);
-     this.app.render();
+     const renderStart=this.pipeline163?performance.now():0;
+     if(this.gpuAudit1665Render)this.gpuAudit1665Render(()=>this.app.render());else this.app.render();
+     if(this.pipeline163)this.pipeline163.renderMs+=performance.now()-renderStart;
      if(this.frameNumber===1&&stage.piano?.dynamic?.renderer?.gl){
        // First-frame probe samples *both* WebGL drawing buffers. It separates
        // a blank source keyboard from a texture-transfer/compositor failure.
@@ -960,7 +1230,7 @@
      root.__scoreMotionHeadMaskStats=metrics.headMaskStats;
      metrics.composerRendererType=this.app.renderer.type;metrics.composerWebGL=Boolean(this.app.renderer.gl);
      metrics.effectCacheBytes=this.effectBytes;metrics.effectCacheEntries=this.effectCache.size;
-     metrics.tileCacheHits=this.cacheHits;
+     metrics.tileCacheHits=Math.max(0,this.cacheHits-(metrics.svg165ExtraRequests||0));
      metrics.tileCacheBytes=this.tileBytes;
      metrics.svgSliceStats={...this.sliceStats};
      metrics.svgCacheBytes=this.smallSvgBytes;

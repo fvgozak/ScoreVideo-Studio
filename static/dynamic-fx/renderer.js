@@ -59,7 +59,7 @@ function disposeTarget(gl,t){if(!t)return;gl.deleteFramebuffer(t.fbo);gl.deleteT
   if(t.msaaColor)gl.deleteRenderbuffer(t.msaaColor);
   if(t.msaaDepth)gl.deleteRenderbuffer(t.msaaDepth);
 }
-function bindTexture(gl,p,name,tex,slot=0){gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(p,name),slot)}
+function bindTexture(gl,location,tex,slot=0){gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(location,slot)}
 function addNote(out,x,lo,hi,width,c){
   const x0=x-width/2,x1=x+width/2,z=NOTE_BAR_Z;
   for(const [px,py,u,v] of [[x0,lo,0,0],[x1,lo,1,0],[x1,hi,1,1],[x0,lo,0,0],[x1,hi,1,1],[x0,hi,0,1]])out.push(px,py,z,...c,u,v);
@@ -88,10 +88,21 @@ export class DynamicFXRenderer{
    copy:makeProgram(gl,S.FULLSCREEN_VERT,S.COPY_FRAG),
    compose:makeProgram(gl,S.FULLSCREEN_VERT,S.COMPOSITE_FRAG),
   };
+  // Per-linked-program locations, including null (optimized-out uniforms).
+  // Programs are immutable for the lifetime of this renderer.
+  this.fastPath1665={uniformLookups:0,maxTextureQueries:1,resizeChecks:0,rectFallbacks:0,targetRebuilds:0};
+  this.maxTextureSize1665=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  this.uniforms1665={};
+  const locations1665={"bg":["uTime","uResolution","uBackgroundAlpha","uPaletteColor","uPaletteBackground","uTextureMode"],"geometry":["uVP","uKeyLight[0]","uKeyPress[0]","uKeyX[0]","uGlowGain","uTime","uCustomKeys","uWhiteKey","uBlackKey","uWhiteBrightness","uBlackBrightness","uReflectionGain","uSurfaceTint"],"notes":["uVP","uEmissionMode"],"line":["uVP","uIntensity","uColor"],"sprites":["uVP","uPixelScale"],"blur":["uStep","uTexture"],"compose":["uBloomIntensity","uScene","uBloom","uWideBloom"],"bright":["uTexture"],"copy":["uTexture"]};
+  for(const [key,names] of Object.entries(locations1665)){
+    this.uniforms1665[key]={};
+    for(const name of names){this.uniforms1665[key][name]=gl.getUniformLocation(this.programs[key],name);this.fastPath1665.uniformLookups++;}
+  }
   this.boundaryLoc=Object.fromEntries(['uCenterY','uHalfHeight','uResolution','uKeyboardRange',
     'uStyle','uStrength','uThickness','uReaction','uScale','uColorLow','uColorHigh',
     'uEmissionMode','uTime','uSpeed','uPulseCount','uPulses[0]'].map(name=>
       [name,gl.getUniformLocation(this.programs.boundary,name)]));
+  this.fastPath1665.uniformLookups+=Object.keys(this.boundaryLoc).length;
   this.key=meshBuffer(gl,buildKeyboard(),8,[[0,3,0],[1,3,3],[2,1,6],[3,1,7]]);
   this.notes=meshBuffer(gl,new Float32Array(),8,[[0,3,0],[1,3,3],[2,2,6]],gl.DYNAMIC_DRAW);
   this.sprites=meshBuffer(gl,new Float32Array(),10,[[0,3,0],[1,3,3],[2,1,6],[3,1,7],[4,1,8],[5,1,9]],gl.DYNAMIC_DRAW);
@@ -100,14 +111,18 @@ export class DynamicFXRenderer{
   this.keyPress=new Float32Array(88);
   this.cameraFocusX=0;this.lookahead=new PortraitLookaheadController();this.lastFraming=null;this.lastCameraTime=0;this.screen=null;this.emission=null;this.a=null;this.b=null;this.c=null;this.d=null;this.frameCount=0;this.gl.enable(gl.BLEND);
  }
- resize(){const gl=this.gl,canvas=this.canvas,rect=canvas.getBoundingClientRect();
-  // The ScoreMotion stage has the exact export dimensions, including 4K.
-  // Preview uses a CSS transform, so boundingClientRect is display size only.
-  const w=Math.max(32,Math.round(canvas.clientWidth||rect.width));
-  const h=Math.max(32,Math.round(canvas.clientHeight||rect.height));
-  if(w>gl.getParameter(gl.MAX_TEXTURE_SIZE)||h>gl.getParameter(gl.MAX_TEXTURE_SIZE))
+ resize(){const gl=this.gl,canvas=this.canvas;
+  this.fastPath1665.resizeChecks++;
+  // Preserve live CSS layout sizing (including preview transforms). Avoid
+  // boundingClientRect unless a client dimension is actually unavailable.
+  const cw=canvas.clientWidth,ch=canvas.clientHeight;
+  let rect=null;if(!cw||!ch){this.fastPath1665.rectFallbacks++;rect=canvas.getBoundingClientRect();}
+  const w=Math.max(32,Math.round(cw||rect.width));
+  const h=Math.max(32,Math.round(ch||rect.height));
+  if(w>this.maxTextureSize1665||h>this.maxTextureSize1665)
     throw Error(`WebGL2 render target cannot fit ${w}×${h}`);
-  if(w===canvas.width&&h===canvas.height)return;
+  if(w===canvas.width&&h===canvas.height&&this.screen&&this.emission&&this.a&&this.b&&this.c&&this.d)return;
+  this.fastPath1665.targetRebuilds++;
   canvas.width=w;canvas.height=h;
   disposeTarget(gl,this.screen);disposeTarget(gl,this.emission);disposeTarget(gl,this.a);disposeTarget(gl,this.b);disposeTarget(gl,this.c);disposeTarget(gl,this.d);
   this.screen=createTarget(gl,w,h,true);this.emission=createTarget(gl,w,h);this.a=createTarget(gl,Math.max(1,w>>1),Math.max(1,h>>1));this.b=createTarget(gl,Math.max(1,w>>1),Math.max(1,h>>1));
@@ -176,12 +191,12 @@ export class DynamicFXRenderer{
   const VP=camera.matrix;
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.screen.msaaFbo||this.screen.fbo);
   gl.viewport(0,0,w,h);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
-  gl.useProgram(p.bg);gl.uniform1f(gl.getUniformLocation(p.bg,'uTime'),engine.time);
-  gl.uniform2f(gl.getUniformLocation(p.bg,'uResolution'),w,h);
-  gl.uniform1f(gl.getUniformLocation(p.bg,'uBackgroundAlpha'),this.settings.backgroundAlpha??.94);
-  gl.uniform3fv(gl.getUniformLocation(p.bg,'uPaletteColor'),this.settings.backgroundColor||[0,0,0]);
-  gl.uniform1f(gl.getUniformLocation(p.bg,'uPaletteBackground'),this.settings.paletteBackground?1:0);
-  gl.uniform1i(gl.getUniformLocation(p.bg,'uTextureMode'),this.settings.textureMode||0);
+  gl.useProgram(p.bg);gl.uniform1f(this.uniforms1665.bg['uTime'],engine.time);
+  gl.uniform2f(this.uniforms1665.bg['uResolution'],w,h);
+  gl.uniform1f(this.uniforms1665.bg['uBackgroundAlpha'],this.settings.backgroundAlpha??.94);
+  gl.uniform3fv(this.uniforms1665.bg['uPaletteColor'],this.settings.backgroundColor||[0,0,0]);
+  gl.uniform1f(this.uniforms1665.bg['uPaletteBackground'],this.settings.paletteBackground?1:0);
+  gl.uniform1i(this.uniforms1665.bg['uTextureMode'],this.settings.textureMode||0);
   gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
   gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -203,20 +218,20 @@ export class DynamicFXRenderer{
     const tau=target>this.keyPress[i]?.024:.075;
     this.keyPress[i]+=(target-this.keyPress[i])*(1-Math.exp(-pressStep/tau));
   }
-  gl.useProgram(p.geometry);gl.uniformMatrix4fv(gl.getUniformLocation(p.geometry,'uVP'),false,VP);
-  gl.uniform4fv(gl.getUniformLocation(p.geometry,'uKeyLight[0]'),this.settings.showGlow?keyLights:new Float32Array(88*4));
-  gl.uniform1fv(gl.getUniformLocation(p.geometry,'uKeyPress[0]'),this.keyPress);
-  gl.uniform1fv(gl.getUniformLocation(p.geometry,'uKeyX[0]'),this.keyX);
-  gl.uniform1f(gl.getUniformLocation(p.geometry,'uGlowGain'),this.settings.masterGlow);
-  gl.uniform1f(gl.getUniformLocation(p.geometry,'uTime'),engine.time);
-  gl.uniform1f(gl.getUniformLocation(p.geometry,'uCustomKeys'),this.settings.keyColors?1:0);
-  gl.uniform3fv(gl.getUniformLocation(p.geometry,'uWhiteKey'),this.settings.keyColors?.white||[.876,.868,.848]);
-  gl.uniform3fv(gl.getUniformLocation(p.geometry,'uBlackKey'),this.settings.keyColors?.black||[.022,.027,.038]);
+  gl.useProgram(p.geometry);gl.uniformMatrix4fv(this.uniforms1665.geometry['uVP'],false,VP);
+  gl.uniform4fv(this.uniforms1665.geometry['uKeyLight[0]'],this.settings.showGlow?keyLights:new Float32Array(88*4));
+  gl.uniform1fv(this.uniforms1665.geometry['uKeyPress[0]'],this.keyPress);
+  gl.uniform1fv(this.uniforms1665.geometry['uKeyX[0]'],this.keyX);
+  gl.uniform1f(this.uniforms1665.geometry['uGlowGain'],this.settings.masterGlow);
+  gl.uniform1f(this.uniforms1665.geometry['uTime'],engine.time);
+  gl.uniform1f(this.uniforms1665.geometry['uCustomKeys'],this.settings.keyColors?1:0);
+  gl.uniform3fv(this.uniforms1665.geometry['uWhiteKey'],this.settings.keyColors?.white||[.876,.868,.848]);
+  gl.uniform3fv(this.uniforms1665.geometry['uBlackKey'],this.settings.keyColors?.black||[.022,.027,.038]);
   const material=this.material||{white:1,black:1,reflection:1,tint:[1,1,1]};
-  gl.uniform1f(gl.getUniformLocation(p.geometry,'uWhiteBrightness'),material.white);
-  gl.uniform1f(gl.getUniformLocation(p.geometry,'uBlackBrightness'),material.black);
-  gl.uniform1f(gl.getUniformLocation(p.geometry,'uReflectionGain'),material.reflection);
-  gl.uniform3fv(gl.getUniformLocation(p.geometry,'uSurfaceTint'),material.tint);
+  gl.uniform1f(this.uniforms1665.geometry['uWhiteBrightness'],material.white);
+  gl.uniform1f(this.uniforms1665.geometry['uBlackBrightness'],material.black);
+  gl.uniform1f(this.uniforms1665.geometry['uReflectionGain'],material.reflection);
+  gl.uniform3fv(this.uniforms1665.geometry['uSurfaceTint'],material.tint);
   gl.bindVertexArray(this.key.vao);gl.drawArrays(gl.TRIANGLES,0,this.key.count);
   // Note bars use only absolute MIDI time: export, scrubbing and preview
   // produce the same shapes. Rise starts at note-on and leaves a moving tail
@@ -257,15 +272,15 @@ export class DynamicFXRenderer{
   // Clear stale geometry when switching to Off or switching projects.
   updateBuffer(gl,this.notes,new Float32Array(noteBarData));
   if(this.notes.count){
-   gl.useProgram(p.notes);gl.uniformMatrix4fv(gl.getUniformLocation(p.notes,'uVP'),false,VP);
-   gl.uniform1f(gl.getUniformLocation(p.notes,'uEmissionMode'),0);
+   gl.useProgram(p.notes);gl.uniformMatrix4fv(this.uniforms1665.notes['uVP'],false,VP);
+   gl.uniform1f(this.uniforms1665.notes['uEmissionMode'],0);
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
    gl.bindVertexArray(this.notes.vao);gl.drawArrays(gl.TRIANGLES,0,this.notes.count);
   }
   if(this.settings.showHitline&&normalizeBoundaryLight(this.settings.boundaryLight).styleId===0){
-   gl.useProgram(p.line);gl.uniformMatrix4fv(gl.getUniformLocation(p.line,'uVP'),false,VP);
-   gl.uniform1f(gl.getUniformLocation(p.line,'uIntensity'),.6);
-   gl.uniform3fv(gl.getUniformLocation(p.line,'uColor'),hitlineColor);
+   gl.useProgram(p.line);gl.uniformMatrix4fv(this.uniforms1665.line['uVP'],false,VP);
+   gl.uniform1f(this.uniforms1665.line['uIntensity'],.6);
+   gl.uniform3fv(this.uniforms1665.line['uColor'],hitlineColor);
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
    gl.bindVertexArray(this.line.vao);gl.drawArrays(gl.TRIANGLES,0,this.line.count);
   }
@@ -288,8 +303,8 @@ export class DynamicFXRenderer{
    }
   }
   updateBuffer(gl,this.sprites,new Float32Array(effects));
-  gl.useProgram(p.sprites);gl.uniformMatrix4fv(gl.getUniformLocation(p.sprites,'uVP'),false,VP);
-  gl.uniform1f(gl.getUniformLocation(p.sprites,'uPixelScale'),h/800);
+  gl.useProgram(p.sprites);gl.uniformMatrix4fv(this.uniforms1665.sprites['uVP'],false,VP);
+  gl.uniform1f(this.uniforms1665.sprites['uPixelScale'],h/800);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
   gl.bindVertexArray(this.sprites.vao);gl.drawArrays(gl.POINTS,0,this.sprites.count);
   gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.depthMask(true);
@@ -306,46 +321,46 @@ export class DynamicFXRenderer{
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
   if(this.settings.showNotes&&this.notes.count){
-    gl.useProgram(p.notes);gl.uniformMatrix4fv(gl.getUniformLocation(p.notes,'uVP'),false,VP);
-    gl.uniform1f(gl.getUniformLocation(p.notes,'uEmissionMode'),1);
+    gl.useProgram(p.notes);gl.uniformMatrix4fv(this.uniforms1665.notes['uVP'],false,VP);
+    gl.uniform1f(this.uniforms1665.notes['uEmissionMode'],1);
     gl.bindVertexArray(this.notes.vao);gl.drawArrays(gl.TRIANGLES,0,this.notes.count);
   }
   if(this.settings.showHitline&&normalizeBoundaryLight(this.settings.boundaryLight).styleId===0){
-    gl.useProgram(p.line);gl.uniformMatrix4fv(gl.getUniformLocation(p.line,'uVP'),false,VP);
-    gl.uniform1f(gl.getUniformLocation(p.line,'uIntensity'),.43);
-   gl.uniform3fv(gl.getUniformLocation(p.line,'uColor'),hitlineColor);
+    gl.useProgram(p.line);gl.uniformMatrix4fv(this.uniforms1665.line['uVP'],false,VP);
+    gl.uniform1f(this.uniforms1665.line['uIntensity'],.43);
+   gl.uniform3fv(this.uniforms1665.line['uColor'],hitlineColor);
     gl.bindVertexArray(this.line.vao);gl.drawArrays(gl.TRIANGLES,0,this.line.count);
   }
   this.drawBoundary(camera,keyLights,w,h,engine.time,true);
   if(this.sprites.count){
-    gl.useProgram(p.sprites);gl.uniformMatrix4fv(gl.getUniformLocation(p.sprites,'uVP'),false,VP);
-    gl.uniform1f(gl.getUniformLocation(p.sprites,'uPixelScale'),h/800);
+    gl.useProgram(p.sprites);gl.uniformMatrix4fv(this.uniforms1665.sprites['uVP'],false,VP);
+    gl.uniform1f(this.uniforms1665.sprites['uPixelScale'],h/800);
     gl.bindVertexArray(this.sprites.vao);gl.drawArrays(gl.POINTS,0,this.sprites.count);
   }
   gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.depthMask(true);
   // Bright pass, separable Gaussian blur and final tone mapping.
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.a.fbo);gl.viewport(0,0,this.a.w,this.a.h);
-  gl.useProgram(p.bright);bindTexture(gl,p.bright,'uTexture',this.emission.tex);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.useProgram(p.bright);bindTexture(gl,this.uniforms1665.bright['uTexture'],this.emission.tex);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.b.fbo);gl.useProgram(p.blur);
   const bloomRadius=this.settings.bloomRadius??1;
-  bindTexture(gl,p.blur,'uTexture',this.a.tex);gl.uniform2f(gl.getUniformLocation(p.blur,'uStep'),bloomRadius/this.a.w,0);
+  bindTexture(gl,this.uniforms1665.blur['uTexture'],this.a.tex);gl.uniform2f(this.uniforms1665.blur['uStep'],bloomRadius/this.a.w,0);
   gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,this.a.fbo);bindTexture(gl,p.blur,'uTexture',this.b.tex);
-  gl.uniform2f(gl.getUniformLocation(p.blur,'uStep'),0,bloomRadius/this.a.h);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.a.fbo);bindTexture(gl,this.uniforms1665.blur['uTexture'],this.b.tex);
+  gl.uniform2f(this.uniforms1665.blur['uStep'],0,bloomRadius/this.a.h);gl.drawArrays(gl.TRIANGLES,0,3);
   // Wide, low-frequency bloom branch keeps particles atmospheric without
   // excessively widening the sharp flash core at the note-on point.
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.c.fbo);gl.viewport(0,0,this.c.w,this.c.h);
-  gl.useProgram(p.copy);bindTexture(gl,p.copy,'uTexture',this.a.tex);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.useProgram(p.copy);bindTexture(gl,this.uniforms1665.copy['uTexture'],this.a.tex);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.d.fbo);gl.useProgram(p.blur);
-  bindTexture(gl,p.blur,'uTexture',this.c.tex);gl.uniform2f(gl.getUniformLocation(p.blur,'uStep'),bloomRadius/this.c.w,0);
+  bindTexture(gl,this.uniforms1665.blur['uTexture'],this.c.tex);gl.uniform2f(this.uniforms1665.blur['uStep'],bloomRadius/this.c.w,0);
   gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,this.c.fbo);bindTexture(gl,p.blur,'uTexture',this.d.tex);
-  gl.uniform2f(gl.getUniformLocation(p.blur,'uStep'),0,bloomRadius/this.c.h);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.c.fbo);bindTexture(gl,this.uniforms1665.blur['uTexture'],this.d.tex);
+  gl.uniform2f(this.uniforms1665.blur['uStep'],0,bloomRadius/this.c.h);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
-  gl.useProgram(p.compose);bindTexture(gl,p.compose,'uScene',this.screen.tex,0);
-  bindTexture(gl,p.compose,'uBloom',this.a.tex,1);
-  bindTexture(gl,p.compose,'uWideBloom',this.c.tex,2);
-  gl.uniform1f(gl.getUniformLocation(p.compose,'uBloomIntensity'),this.settings.glowBloom);
+  gl.useProgram(p.compose);bindTexture(gl,this.uniforms1665.compose['uScene'],this.screen.tex,0);
+  bindTexture(gl,this.uniforms1665.compose['uBloom'],this.a.tex,1);
+  bindTexture(gl,this.uniforms1665.compose['uWideBloom'],this.c.tex,2);
+  gl.uniform1f(this.uniforms1665.compose['uBloomIntensity'],this.settings.glowBloom);
   gl.drawArrays(gl.TRIANGLES,0,3);
   this.frameCount++;
  }

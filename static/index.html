@@ -1,15 +1,39 @@
 <!DOCTYPE html>
 
 <html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/>
-<title data-i18n="app.title">ScoreMotion · 작업공간</title>
+<title data-i18n="app.title">ScoreMotion — 무료 악보 영상 제작 | MusicXML · MIDI</title>
+<!-- ScoreMotion share preview v20714 BEGIN -->
+<link rel="canonical" href="https://scoremotion.pages.dev/"/>
+<meta name="description" content="Create beautiful score videos from MusicXML, MIDI, and audio — directly in your browser. Free, privacy-first, and entirely local."/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="ScoreMotion"/>
+<meta property="og:title" content="ScoreMotion — Where music meets motion."/>
+<meta property="og:description" content="Create beautiful score videos from MusicXML, MIDI, and audio — directly in your browser. Free, privacy-first, and entirely local."/>
+<meta property="og:url" content="https://scoremotion.pages.dev/"/>
+<meta property="og:image" content="https://scoremotion.pages.dev/static/og/scoremotion-share-1200x630.png"/>
+<meta property="og:image:type" content="image/png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="ScoreMotion — Where music meets motion. Free, browser-based, privacy-first music video studio."/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="ScoreMotion — Where music meets motion."/>
+<meta name="twitter:description" content="Create beautiful score videos from MusicXML, MIDI, and audio — directly in your browser. Free, privacy-first, and entirely local."/>
+<meta name="twitter:image" content="https://scoremotion.pages.dev/static/og/scoremotion-share-1200x630.png"/>
+<meta name="twitter:image:alt" content="ScoreMotion — Where music meets motion. Free, browser-based, privacy-first music video studio."/>
+<!-- ScoreMotion share preview v20714 END -->
+
+<!-- ScoreMotion SEO v20714 BEGIN -->
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://scoremotion.pages.dev/#website","name":"ScoreMotion","url":"https://scoremotion.pages.dev/"},{"@type":"WebApplication","@id":"https://scoremotion.pages.dev/#app","name":"ScoreMotion","url":"https://scoremotion.pages.dev/","description":"Create beautiful score videos from MusicXML, MIDI, and audio — directly in your browser. Free, privacy-first, and entirely local.","applicationCategory":"MultimediaApplication","isAccessibleForFree":true,"image":"https://scoremotion.pages.dev/static/og/scoremotion-share-1200x630.png"}]}</script>
+<!-- ScoreMotion SEO v20714 END -->
+
 <link href="/static/project-io.css?v=portable1" rel="stylesheet"/><link href="/static/staff-colors.css?v=staffrestore20261120" rel="stylesheet"/><link href="/static/style.css?v=background1" rel="stylesheet"/><link href="/static/effects.css?v=background1&amp;compactSVG151=1" rel="stylesheet"/><link href="/static/stage.css?v=dynamic16h&amp;osmdFitV1=1&amp;compactSVG151=1" rel="stylesheet"/><link href="/static/workspace-ui.css?v=fxui4&amp;hideZoomReset1&amp;composition2061=1" rel="stylesheet"/><link rel="stylesheet" href="/static/melody-highlight.css?v=melodyBeta1">
 <link rel="stylesheet" href="/static/score-editor.css?v=1.5&scoreEditorV171"><link rel="stylesheet" href="/static/performance-editor.css?v=12"/><link rel="stylesheet" href="/static/cinematic/impact-picker-v2077.css?v=2077"/><link rel="stylesheet" href="/static/cinematic/impact-event-editor-v2078.css?v=2078"/>
 <link rel="stylesheet" href="/static/file-drop-v207122.css?v=2071221"/>
-<link rel="stylesheet" href="/static/batch-render-v20713.css?v=207132"/>
-</head>
+<link rel="stylesheet" href="/static/batch-render-v20713.css?v=207132&amp;crossDiag207161=1"/>
+<link rel="stylesheet" href="/static/studio-about-v207151.css"></head>
 <body><div class="app">
 <header class="topbar"><div class="logo"><span class="logo-mark">𝄞</span><div><strong>ScoreMotion</strong><small>STUDIO 0.19.31</small></div></div>
-<div class="top-right"><button class="header-export" id="openBatch20713" type="button" data-i18n="batch20713.title">일괄 렌더링</button><button class="header-export" id="openExportTab" type="button" data-i18n="nav.exportAction">내보내기</button><label class="language-picker"><span data-i18n="common.language">언어</span><select id="languageSelect" aria-label="언어 선택"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option></select></label><span class="local-run"><span class="dot"></span> 이 컴퓨터에서만 실행</span> <span class="beta">v0.19.32</span></div></header>
+<div class="top-right"><span id="sm-public-entry" data-i18n-ignore><a data-locale="ko" href="/ko/about/" target="_blank" rel="noopener" aria-label="서비스 소개">서비스 소개 <span aria-hidden="true">↗</span></a><a data-locale="en" href="/about/" target="_blank" rel="noopener" aria-label="About ScoreMotion">About ScoreMotion <span aria-hidden="true">↗</span></a><a data-locale="ja" href="/ja/about/" target="_blank" rel="noopener" aria-label="サービス紹介">サービス紹介 <span aria-hidden="true">↗</span></a></span><button class="header-export" id="openBatch20713" type="button" data-i18n="batch20713.title">일괄 렌더링</button><button class="header-export" id="openExportTab" type="button" data-i18n="nav.exportAction">내보내기</button><label class="language-picker"><span data-i18n="common.language">언어</span><select id="languageSelect" aria-label="언어 선택"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option></select></label><span class="local-run"><span class="dot"></span> 이 컴퓨터에서만 실행</span> <span class="beta">v0.19.32</span></div></header>
 <main>
 <section class="intro compact-intro"><div class="eyebrow">SCORE / MIDI → PIANO VIDEO</div>
 <h1>연주를 따라 움직이는<br/><em>악보 영상</em>을 만들어보세요.</h1>
@@ -460,6 +484,25 @@
  <ul id="batchList20713" data-i18n-ignore></ul>
  <div class="batch-row"><strong class="batch-grow" data-i18n="batch20713.progress">전체 진행률</strong><output id="batchPercent20713" data-i18n-ignore>0%</output></div><progress id="batchProgress20713" max="100" value="0"></progress>
  <div class="batch-row"><button type="button" class="batch-primary" id="batchStart20713" data-i18n="batch20713.start">렌더링 시작 / 계속</button><button type="button" id="batchPause20713" data-i18n="batch20713.pause">현재 영상 후 일시정지</button><button type="button" id="batchStop20713" data-i18n="batch20713.stop">작업 중단</button></div>
+ <div class="batch-row"><button type="button" class="batch-primary" id="batchAuto207164" data-i18n="batch20713.adaptiveStart">자동 최적화 후 렌더링</button><label for="batchAutoSeconds207164" data-i18n="batch20713.adaptiveLength">비교 구간</label><select id="batchAutoSeconds207164"><option value="5" selected>5s</option><option value="10">10s</option></select></div>
+ <div class="batch-row"><label><input type="checkbox" id="batchRemember166" checked> <span data-i18n="batch20713.profileRemember166">검증된 최적화 기억</span></label><button type="button" id="batchClearProfiles166" data-i18n="batch20713.profileClear166">기억 초기화</button><small id="batchProfileCount166"></small></div>
+ <p class="batch-hint" data-i18n="batch20713.adaptiveHelp">인코더·전달 방식·대기열·SVG 캐시 및 준비 경로를 자동 비교하고, 원본 샘플과 디코딩한 MP4 샘플을 검증합니다. 선택 후 전체 영상을 출력하고 리포트를 같은 폴더에 저장합니다. 최초 탐색은 여러 번 시험합니다.</p>
+ <div class="batch-row"><button type="button" class="batch-primary" id="batchBenchmark207161" data-i18n="batch20713.comprehensive171">종합 진단 출력</button></div>
+ <p class="batch-hint" data-i18n="batch20713.comprehensiveHelp171">선택한 비교 구간으로 후보를 자동 비교하고 검증된 프로파일과 JSON만 저장합니다. 전체 영상은 출력하지 않으며 출력 폴더는 선택 사항입니다.</p>
+ <details><summary data-i18n="batch20713.individual171">개별 진단 (고급)</summary>
+ <div class="batch-row"><label for="batchPipeline207163" data-i18n="batch20713.pipelineMode">진단 경로</label><select id="batchPipeline207163">
+ <option value="baseline" data-i18n="batch20713.pipelineBaseline">기준 (MP4)</option>
+ <option value="scene" data-i18n="batch20713.pipelineScene">Scene only (리포트)</option>
+ <option value="compose" data-i18n="batch20713.pipelineCompose">Compose only (리포트)</option>
+ <option value="sync" data-i18n="batch20713.pipelineSync">GPU 완료 대기 (리포트)</option>
+ <option value="discard" data-i18n="batch20713.pipelineDiscard">인코딩 + NullTarget (리포트)</option>
+ <option value="parity" data-i18n="batch20713.pipelineParity">픽셀 비교 (리포트)</option>
+ <option value="direct-transfer" data-i18n="batch20713.pipelineDirect">직접 텍스처 전달 (실험 MP4)</option>
+ </select></div>
+ <p class="batch-hint" data-i18n="batch20713.pipelineHelp">동일 프로젝트로 각 경로를 반복 비교하세요. 실험 MP4는 검증용이며 일반 출력에는 적용하지 않습니다. 리포트 전용 경로는 영상을 저장하지 않습니다.</p>
+ <div class="batch-row"><button type="button" id="batchSingleBenchmark207171" data-i18n="batch20713.benchmark">10초 진단 출력 (무음)</button></div>
+ <p class="batch-hint" data-i18n="batch20713.benchmarkHelp">진단은 처음 최대 10초만 무음으로 출력합니다. 일반 렌더링과 별도 파일로 저장합니다.</p>
+ <p class="batch-hint"><a href="/static/encoder-benchmark-v207162.html" target="_blank" rel="noopener noreferrer" data-i18n="batch20713.encoderBenchmarkLink">독립 인코더 성능 테스트 ↗</a></p></details>
  <div class="batch-row"><button type="button" id="batchRetry20713" data-i18n="batch20713.retry">실패·취소 항목 재시도</button><button type="button" id="batchClear20713" data-i18n="batch20713.clear">목록 비우기</button><button type="button" id="batchReport20713" data-i18n="batch20713.report">결과 리포트</button></div>
  <section id="batchDiag207132" aria-labelledby="batchDiagTitle207132">
   <h3 id="batchDiagTitle207132" data-i18n="batch20713.diagTitle">렌더링 진단</h3>
@@ -492,7 +535,7 @@
 <script src="/static/project-archive.js?v=portable1"></script>
 <script src="/static/project-io.js?v=portable1&scoreEditorArchiveV121&performanceSyncV1&amp;assetRepair207121=1"></script>
 <script src="/static/vendor-loader.js?v=0.19.12&engravingFontV11&amp;osmdFitV1=1&amp;compactSVG151=1"></script>
-<script src="/static/i18n.js?v=fxi18n1&exportAutoCheck1&scoreEditorV171&performanceSyncV22"></script>
+<script src="/static/i18n.js?v=fxi18n1&exportAutoCheck1&scoreEditorV171&performanceSyncV22&amp;comprehensive207171=1"></script>
 <script src="/static/theme.js?v=0.19.12"></script>
 <script src="/static/image-palette.js?v=background1"></script>
 <script src="/static/camera-auto.js?v=0.19.31"></script>
@@ -511,20 +554,20 @@
 <script src="/static/score-core.js?v=impact2074&amp;random1&melodyBeta1&perceptual1&engines2bcd1&scoreEditorV1&scoreEditorV13&scoreEditorV17&engravingStyleV1&engravingFontV11&engravingStrokesV12&engravingMaterialV13&engravingLuminousV14&amp;osmdFitV1=1&amp;musicGlyphV11=1&amp;beamFidelityV12=1&amp;notationFidelityV13=1&amp;layoutV14=1&amp;compactSVG151=1&amp;smoothCamera202=1&amp;spatial204=1&amp;continuity2051=1&amp;trillLight1=1&amp;melodyTracking2054=1"></script>
 <script src="/static/studio-scene.js?v=scorehide1&melodyBeta1&engravingStyleV1&engravingFontV11&engravingStrokesV12&engravingMaterialV13&engravingLuminousV14&amp;smoothCamera202=1&amp;continuity2051=1&amp;trillLight1=1"></script>
 <script src="/static/piano-shadow-sprite.js?v=1"></script>
-<script src="/static/pixi-fx.js?v=scoreparticles1"></script>
+<script src="/static/pixi-fx.js?v=scoreparticles1-uniformfix1"></script>
 <script src="/static/pixi-notes.js?v=1"></script>
 <script src="/static/three-keyboard.js?v=1"></script>
-<script src="/static/piano-fall.js?v=staffpriority1&fullHeightFall1"></script>
-<script src="/static/stage-runtime.js?v=impactsettings2076&amp;scorehide1&melodyBeta1&scoreEditorV1&resolutionZoom1&editorExportParity1&engravingStyleV1&engravingFontV11&engravingStrokesV12&engravingMaterialV13&engravingLuminousV14&amp;layoutV14=1&amp;spatial204=1&amp;continuity2051=1&amp;impact20531=1&amp;melodyTracking2054=1&amp;cleanup20710=1"></script>
+<script src="/static/piano-fall.js?v=staffpriority1&fullHeightFall1&amp;gpuFast2071665=1"></script>
+<script src="/static/stage-runtime.js?v=impactsettings2076&amp;scorehide1&melodyBeta1&scoreEditorV1&resolutionZoom1&editorExportParity1&engravingStyleV1&engravingFontV11&engravingStrokesV12&engravingMaterialV13&engravingLuminousV14&amp;layoutV14=1&amp;spatial204=1&amp;continuity2051=1&amp;impact20531=1&amp;melodyTracking2054=1&amp;cleanup20710=1&amp;crossDiag207161=1"></script>
 <script src="/static/transport.js?v=0.19.12"></script>
 <script src="/static/hex-colors.js?v=0.19.12"></script>
-<script src="/static/workspace-ui.js?v=3&melodyUiFix1"></script><script src="/static/fx-groups.js?v=scoreparticles1&melodyBoot1&colorDirectorV32"></script><script src="/static/visual-editor.js?v=0.19.25"></script><script src="/static/gpu-composer.js?v=renderParityV2&scoreEditorV1&scoreEditorV17&amp;impact20531=1&amp;melodyTracking2054=1&amp;cameraRaster20541=1&amp;svgPrefetch20712=1"></script><script src="/static/webm-recorder.js?v=minink2&amp;cleanup20710=1"></script><script src="/static/output-size.js?v=3&resolutionZoom1"></script><script src="/static/offline-export.js?v=localaudio1&parallelAudio1&amp;svgPrefetch20712=1"></script><script src="/static/staff-colors.js?batch20713=1&amp;v=staffrestore20261120&melodyBoot1"></script><script src="/static/palette-director.js?v=cdsafe2&colorDirectorV3&colorDirectorV31"></script><script src="/static/realtime-salamander.js?v=livePreview1"></script><script src="/static/performance-local.js?v=12"></script><script src="/static/performance-editor.js?v=12"></script><script src="/static/engraving-presets-v15.js?v=1"></script><script src="/static/engraving-preview-perf-v16.js?v=161&amp;continuity2051=1"></script><script src="/static/cinematic/musical-structure-v201.js?v=2.0.1"></script>
+<script src="/static/workspace-ui.js?v=3&melodyUiFix1"></script><script src="/static/fx-groups.js?v=scoreparticles1&melodyBoot1&colorDirectorV32"></script><script src="/static/visual-editor.js?v=0.19.25"></script><script src="/static/vendor/flatbush-range-4.6.2.js?v=207172"></script><script src="/static/gpu-composer.js?v=renderParityV2&scoreEditorV1&scoreEditorV17&amp;impact20531=1&amp;melodyTracking2054=1&amp;cameraRaster20541=1&amp;svgPrefetch20712=1&amp;pipeline207163=1&amp;svg207165=1&amp;svgPipeline2071661=1&amp;svgCamera2071662=1&amp;gpuFast2071665=1&amp;svgResource2071666=1&amp;spatial207172=1"></script><script src="/static/webm-recorder.js?v=minink2&amp;cleanup20710=1"></script><script src="/static/output-size.js?v=3&resolutionZoom1"></script><script src="/static/offline-export.js?v=localaudio1&parallelAudio1&amp;svgPrefetch20712=1&amp;crossDiag207161=1&amp;pipeline207163=1&amp;adaptive207164=1&amp;svg207165=1&amp;svgPipeline2071661=1&amp;svgCamera2071662=1&amp;gpuFast2071665=1&amp;adaptive20717=1&amp;spatial207172=1"></script><script src="/static/staff-colors.js?batch20713=1&amp;v=staffrestore20261120&melodyBoot1"></script><script src="/static/palette-director.js?v=cdsafe2&colorDirectorV3&colorDirectorV31"></script><script src="/static/realtime-salamander.js?v=livePreview1"></script><script src="/static/performance-local.js?v=12"></script><script src="/static/performance-editor.js?v=12"></script><script src="/static/engraving-presets-v15.js?v=1"></script><script src="/static/engraving-preview-perf-v16.js?v=161&amp;continuity2051=1"></script><script src="/static/cinematic/musical-structure-v201.js?v=2.0.1"></script>
 <script src="/static/cinematic/phrase-direction-v205.js?v=2.0.5"></script>
 <script src="/static/cinematic/camera-controls-v2052.js?v=2.0.5.2"></script>
 <script src="/static/cinematic/adaptive-composition-v206.js?v=2.0.6.1"></script>
 <script src="/static/cinematic/impact-picker-v2077.js?v=2077&amp;cleanup20710=1"></script>
 <script src="/static/cinematic/impact-event-editor-v2078.js?v=2078"></script>
 <script src="/static/file-drop-v207122.js?v=2071221"></script>
-<script src="/static/batch-render-v20713.js?v=207132"></script>
-<script src="/static/app.js?batch207132=1&amp;batch20713=1&amp;v=2078&amp;cleanup20710=1&amp;assetRepair207121=1&amp;archiveName207122=1&amp;fileDrop207122=1&amp;portableDropUI2071221=1"></script>
+<script src="/static/batch-render-v20713.js?v=207132&amp;crossDiag207161=1&amp;encoderBench207162=1&amp;pipeline207163=1&amp;adaptive207164=1&amp;svg207165=1&amp;profile207166=1&amp;svgPipeline2071661=1&amp;svgCamera2071662=1&amp;adaptive20717=1&amp;comprehensive207171=1&amp;spatial207172=1"></script>
+<script src="/static/app.js?batch207132=1&amp;batch20713=1&amp;v=2078&amp;cleanup20710=1&amp;assetRepair207121=1&amp;archiveName207122=1&amp;fileDrop207122=1&amp;portableDropUI2071221=1&amp;crossDiag207161=1&amp;pipeline207163=1&amp;adaptive207164=1&amp;svg207165=1&amp;adaptive20717=1"></script>
 <!-- SCORE_EDITOR_V1_INSTALLED --><!-- SCORE_EDITOR_V12_INSTALLED --><!-- SCORE_EDITOR_V13_INSTALLED --><!-- SCORE_EDITOR_V131_INSTALLED --><!-- SCORE_EDITOR_V14_INSTALLED --><!-- SCORE_EDITOR_V15_INSTALLED --></body></html>

@@ -4,3 +4,5 @@ body.batch-worker-v20713{overflow:hidden}body.batch-worker-v20713 .app{height:10
 
 /* Batch diagnostics V207132 */
 #batchDiag207132{border:1px solid #435364;border-radius:10px;padding:12px;margin:14px 0}#batchDiag207132 h3{font-size:14px;margin:0 0 10px}#batchDiag207132 dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 8px}#batchDiag207132 dt{font-size:11px;color:#a9bac8}#batchDiag207132 dd{font-size:15px;font-variant-numeric:tabular-nums;margin:4px 0;overflow-wrap:anywhere}#batchDiag207132 .batch-diag-phase{grid-column:1/-1}#batchWarning207132{white-space:pre-wrap;overflow-wrap:anywhere;color:#ffd298;font-size:12px;margin:6px 0 0}#batchWarning207132:empty{display:none}@media(max-width:600px){#batchDiag207132 dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#batchDialog20713 .batch-advice{margin-top:7px;color:#b9dce0;font-size:12px;line-height:1.5}#batchDialog20713 .batch-advice summary{cursor:pointer;font-weight:600}#batchDialog20713 .batch-advice-body p{margin:6px 0;color:#e4edf5}#batchDialog20713 .batch-status.diagnosed{color:#80d9df}

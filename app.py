@@ -40,6 +40,12 @@ DATA.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="ScoreVideo Studio", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.mount("/examples", StaticFiles(directory=BASE / "examples"), name="examples")
+app.mount("/about", StaticFiles(directory=BASE / "site" / "about", html=True), name="public_about")
+app.mount("/features", StaticFiles(directory=BASE / "site" / "features", html=True), name="public_features")
+app.mount("/guide", StaticFiles(directory=BASE / "site" / "guide", html=True), name="public_guide")
+app.mount("/blog", StaticFiles(directory=BASE / "site" / "blog", html=True), name="public_blog")
+app.mount("/ko", StaticFiles(directory=BASE / "site" / "ko", html=True), name="public_ko")
+app.mount("/ja", StaticFiles(directory=BASE / "site" / "ja", html=True), name="public_ja")
 
 
 @app.middleware("http")

@@ -45,5 +45,5 @@ fx.settings.velocityColor=false;
 assert.deepEqual(colorFromVelocity(64,fx.settings),colorFromVelocity(80,fx.settings));
 assert.ok(LINE_FRAG.includes('uniform vec3 uColor'));
 const renderer=fs.readFileSync(new URL('../static/dynamic-fx/renderer.js',import.meta.url),'utf8');
-assert.ok(renderer.includes("gl.uniform3fv(gl.getUniformLocation(p.line,'uColor'),hitlineColor)"));
+assert.ok(renderer.includes("gl.uniform3fv(this.uniforms1665.line['uColor'],hitlineColor)"));
 console.log('Aurora visible-range mapping / keyboard lights / particles / hitline color / mapping override: PASS');

@@ -1,0 +1,9 @@
+/* Scope only to the public-site entry, not editor controls. */
+#sm-public-entry{display:inline-flex;flex-shrink:0;align-items:center;white-space:nowrap}
+#sm-public-entry a{display:none;align-items:center;gap:6px;background:#95d4dd;color:#0b131d;border:1px solid #95d4dd;border-radius:7px;padding:7px 11px;font-size:12px;font-weight:700;line-height:1.25;text-decoration:none;white-space:nowrap}
+#sm-public-entry a[data-locale=en]{display:inline-flex}
+html[lang=ko] #sm-public-entry a,html[lang=ja] #sm-public-entry a{display:none}
+html[lang=ko] #sm-public-entry a[data-locale=ko],html[lang=ja] #sm-public-entry a[data-locale=ja]{display:inline-flex}
+#sm-public-entry a:hover{background:#c3edf1;border-color:#c3edf1}
+#sm-public-entry a:focus-visible{outline:2px solid #95d4dd;outline-offset:3px}
+@media(max-width:850px){#sm-public-entry a{font-size:11px;padding:6px 8px}}

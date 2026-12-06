@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://scoremotion.pages.dev/sitemap.xml

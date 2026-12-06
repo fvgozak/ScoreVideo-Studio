@@ -16,7 +16,7 @@ export function suggestedBitrate(width,height,fps,bitrate='auto'){
   return Math.min(100_000_000,Math.max(8_000_000,Math.round(width*height*fps*.14)));
 }
 
-export async function findDirectEncoderConfig({width,height,fps,bitrate='auto',acceleration='no-preference',VideoEncoderClass=globalThis.VideoEncoder}){
+export async function findDirectEncoderConfig({width,height,fps,bitrate='auto',acceleration='no-preference',VideoEncoderClass=globalThis.VideoEncoder,onProbe=()=>{}}){
   if(!VideoEncoderClass?.isConfigSupported)throw Error('WebCodecs VideoEncoder is unavailable');
   const bits=suggestedBitrate(width,height,fps,bitrate);
   if(!Number.isFinite(bits)||bits<=0)throw Error('Invalid video bitrate');
@@ -26,8 +26,8 @@ export async function findDirectEncoderConfig({width,height,fps,bitrate='auto',a
     for(const codec of chooseCodecs(width,height,fps)){
       const config={codec,width,height,framerate:fps,bitrate:bits,hardwareAcceleration:preference,
         latencyMode:'quality',avc:{format:'avc'}};
-      try{if((await VideoEncoderClass.isConfigSupported(config)).supported)return config;}
-      catch(_){/* Try another AVC profile or the default acceleration preference. */}
+      try{const supported=!!(await VideoEncoderClass.isConfigSupported(config)).supported;onProbe({config,supported});if(supported)return config;}
+      catch(error){onProbe({config,supported:false,error:String(error?.message||error)});}
     }
   }
   throw Error(`Direct VideoEncoder: ${width}x${height} ${fps}fps H.264 not supported (${acceleration})`);

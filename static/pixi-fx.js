@@ -124,7 +124,7 @@
   const FRAGMENT=`
     precision highp float;
     in vec2 vUV; out vec4 finalColor;
-    uniform vec3 uColor; uniform vec4 uCoreMid; uniform vec4 uHaloMode;
+    uniform vec3 uScoreMotionGlowRGB; uniform vec4 uCoreMid; uniform vec4 uHaloMode;
     uniform vec4 uRect; uniform float uChromatic;
     void main(){
       vec2 p=vUV*2.0-1.0;
@@ -139,7 +139,7 @@
         float axial=pow(1.0-travel,1.5)*smoothstep(0.0,.08,travel);
         float border=1.0-smoothstep(.76,1.0,max(abs(p.x),abs(p.y)));
         float ray=clamp(cone*streak*axial*border*uHaloMode.z*.42,0.0,.34);
-        finalColor=vec4(uColor*ray,ray);
+        finalColor=vec4(uScoreMotionGlowRGB*ray,ray);
         return;
       }
       float radial=length(p);
@@ -186,16 +186,16 @@
           exp(-.5*pow(blueRadius/max(.001,uCoreMid.w),2.0))*uCoreMid.z+
           exp(-.5*pow(blueRadius/max(.001,uHaloMode.y),2.0))*uHaloMode.x)*blueEdge*uHaloMode.z,0.0,1.0);
         float rim=smoothstep(.16,.63,radial);
-        vec3 fringeColor=mix(uColor,vec3(1.0),min(.16,uChromatic*.16));
-        vec3 rgb=mix(uColor*alpha,fringeColor*vec3(red,alpha,blue),rim);
+        vec3 fringeColor=mix(uScoreMotionGlowRGB,vec3(1.0),min(.16,uChromatic*.16));
+        vec3 rgb=mix(uScoreMotionGlowRGB*alpha,fringeColor*vec3(red,alpha,blue),rim);
         float outAlpha=max(alpha,max(rgb.r,max(rgb.g,rgb.b)));
         finalColor=vec4(min(rgb,vec3(outAlpha)),outAlpha);
-      }else finalColor=vec4(uColor*alpha,alpha);
+      }else finalColor=vec4(uScoreMotionGlowRGB*alpha,alpha);
     }`;
   function makeShader(PIXI){
     return PIXI.Shader.from({gl:{vertex:VERTEX,fragment:FRAGMENT},resources:{glowUniforms:{
       uRect:{value:[0,0,1,1],type:'vec4<f32>'},uViewport:{value:[1,1],type:'vec2<f32>'},
-      uAngle:{value:0,type:'f32'},uColor:{value:[1,1,1],type:'vec3<f32>'},
+      uAngle:{value:0,type:'f32'},uScoreMotionGlowRGB:{value:[1,1,1],type:'vec3<f32>'},
       uCoreMid:{value:[1,.16,.55,.42],type:'vec4<f32>'},
       uHaloMode:{value:[.22,.78,1,0],type:'vec4<f32>'},
       uChromatic:{value:0,type:'f32'}
@@ -285,7 +285,7 @@
         const texture=PIXI.RenderTexture.create({width:64,height:64,resolution:1,antialias:false});
         const mesh=new PIXI.Mesh({geometry:this.geometry,shader:makeShader(PIXI)});
         const u=mesh.shader.resources.glowUniforms.uniforms;
-        u.uRect=[32,32,64,64];u.uViewport=[64,64];u.uColor=[1,1,1];
+        u.uRect=[32,32,64,64];u.uViewport=[64,64];u.uScoreMotionGlowRGB=[1,1,1];
         u.uCoreMid=[1,.16,.48,.38];u.uHaloMode=[.14,.7,1,mode];
         app.renderer.render({container:mesh,target:texture,clear:true});
         mesh.destroy();
@@ -366,7 +366,7 @@
       const u=mesh.shader.resources.glowUniforms.uniforms,profile=this.profile;
       const rgb=tint(color);
       u.uRect=[x,y,Math.max(.1,w),Math.max(.1,h)];u.uViewport=[this.app.renderer.width,this.app.renderer.height];
-      u.uAngle=angle;u.uColor=[((rgb>>16)&255)/255,((rgb>>8)&255)/255,(rgb&255)/255];
+      u.uAngle=angle;u.uScoreMotionGlowRGB=[((rgb>>16)&255)/255,((rgb>>8)&255)/255,(rgb&255)/255];
       u.uCoreMid=[profile.core.strength,profile.core.radius,profile.mid.strength,profile.mid.radius];
       const mode={glow:0,beam:1,particle:2,ring:3,outline:4,volume:8}[kind]||0;
       u.uHaloMode=[profile.halo.strength,profile.halo.radius,clamp(alpha,0,1),mode];

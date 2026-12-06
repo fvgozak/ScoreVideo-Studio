@@ -409,17 +409,33 @@
          this.piano?.dynamic?.lightingReady,this.configureScoreGpu()]).then(()=>{this.seek(this.time);});
      return Promise.resolve(this.piano?.dynamic?.lightingReady).then(()=>{this.seek(this.time);});
    }
-   seek(time){
-     root.ScoreImpactShakeV20531?.clear(this.viewport);
+   seek(time,profile){
+     if(profile){
+       const clearStart=performance.now();
+       root.ScoreImpactShakeV20531?.clear(this.viewport);
+       profile.impactShakeClear.push(performance.now()-clearStart);
+     }else{root.ScoreImpactShakeV20531?.clear(this.viewport);}
      this.time=Math.max(0,Number(time)||0);
      if(!this.follower)return;
-     this.follower.seek(this.time,true);
-     if(this.layer)this.layer.gpuEffects=this.settings.gpuEffects;
-     this.layer?.draw(this.time,this.follower);
-     this.piano?.draw(this.time);
-     this.drawScoreGpu();
-     root.ScoreEditor?.onSeek(this);
-     root.ScoreImpactShakeV20531?.applyPreview(this,this.time);
+     if(!profile){
+       this.follower.seek(this.time,true);
+       if(this.layer)this.layer.gpuEffects=this.settings.gpuEffects;
+       this.layer?.draw(this.time,this.follower);
+       this.piano?.draw(this.time);
+       this.drawScoreGpu();
+       root.ScoreEditor?.onSeek(this);
+       root.ScoreImpactShakeV20531?.applyPreview(this,this.time);
+       return;
+     }
+     // Export-only synchronous timings: no GPU fences, flushes or pixel reads.
+     let t=performance.now();
+     this.follower.seek(this.time,true);profile.followerSeek.push(performance.now()-t);
+     t=performance.now();if(this.layer)this.layer.gpuEffects=this.settings.gpuEffects;
+     this.layer?.draw(this.time,this.follower);profile.layerDraw.push(performance.now()-t);
+     t=performance.now();this.piano?.draw(this.time);profile.pianoDraw.push(performance.now()-t);
+     t=performance.now();this.drawScoreGpu();profile.scoreGpuDraw.push(performance.now()-t);
+     t=performance.now();root.ScoreEditor?.onSeek(this);profile.scoreEditorSeek.push(performance.now()-t);
+     t=performance.now();root.ScoreImpactShakeV20531?.applyPreview(this,this.time);profile.impactShakeApply.push(performance.now()-t);
    }
    getMeasureStarts(){return this.follower?.measureStarts||[];}
    setSync(sync){root.ScoreImpactShakeV20531?.clear(this.viewport);if(this.meta.sync!==sync||this.follower?.sync!==sync){if(root.ScoreSpatialLayoutV204?.isAdaptive(this.settings.effects.scoreSpacingPreset)&&this.settings.scrollMode==='horizontal')this._spatialTimingDirty=true;}this.meta.sync=sync;if(this.follower){this.follower.setSync(sync);this.piano?.setFollower(this.follower);this.seek(this.time);}}

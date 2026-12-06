@@ -2096,7 +2096,8 @@
    let cancelled=false,running=false,used=false,recordId=null;
    const check=()=>{if(cancelled)throw Error('Cancelled');};
    window.ScoreBatchWorkerV20713={
-     async render(file,progress){
+     async render(file,progress,benchmarkSeconds=0,pipelineMode=null,adaptiveTransfer=false,svgProfile165=null,adaptive17=null){
+       if(![0,5,10].includes(benchmarkSeconds))throw Error('Invalid diagnostic duration');
        if(used||running)throw Error('Batch worker already used');used=true;running=true;
        try{
          if(!window.ScoreLocalProjects?.transient)throw Error('Batch worker local isolation unavailable');
@@ -2115,7 +2116,7 @@
          if(!(project.generated_audio&&window.__scoreMotionParallelAudioEnabled!==false))await ensureLocalAudioReady(recordId);
          check();progress('loading',0,info,'prepareStage');await applySerial;await prepareExportStage();check();
          progress('rendering',0,info,'engineRender');
-         const output=await window.ScoreOfflineExport.run({fps,quality:$('videoQuality').value,bitrate:$('videoBitrate').value,videoEngine:$('mp4EncoderEngine')?.value||'canvas',onProgress({completed=0,frameCount=1,phase='rendering'}){
+         const output=await window.ScoreOfflineExport.run({fps,benchmarkSeconds,pipelineMode,adaptiveTransfer,svgProfile165,adaptive17,quality:$('videoQuality').value,bitrate:$('videoBitrate').value,videoEngine:$('mp4EncoderEngine')?.value||'canvas',onProgress({completed=0,frameCount=1,phase='rendering'}){
            progress('rendering',Math.min(98,Math.floor(completed/Math.max(1,frameCount)*100)),info,'engine.'+phase,{completed,frameCount});
          }});
          check();return output;
