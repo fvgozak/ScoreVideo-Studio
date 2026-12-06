@@ -28,6 +28,7 @@ Windows에서는 `run_windows.bat`을 실행한다. 준비가 끝나면 `http://
 ## 브라우저 전용 빌드
 
 ```sh
+python3 -m pip install -r requirements.txt
 python3 scripts/build_pages_static.py
 # 생성된 dist/를 배포하려면:
 npx wrangler pages deploy dist --project-name scoremotion --branch main
@@ -37,6 +38,8 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 
 새 빌드에는 일괄 출력의 같은 사이트 작업 화면에 필요한 Pages 헤더가 들어간다. 기존 `dist/_headers`를 유지해 재빌드했다면 `X-Frame-Options: DENY`가 남아 있을 수 있다. 그 경우 `python3 scripts/configure_batch_cloudflare_frame_v207133.py --dry-run`으로 확인하고, 같은 명령에서 `--dry-run`을 빼서 헤더를 바꾼 뒤 배포한다.
 
+소개·기능·가이드·저널 페이지는 `site/`에 있다. 저널 글 원본은 `journal/posts/`의 한국어·영어·일본어 Markdown이며, `scripts/build_journal.py`가 공개 페이지와 사이트맵을 만든다. 새 글 초안은 `python3 scripts/new_journal.py --slug new-entry`로 시작할 수 있다. 주소는 영문 소문자와 하이픈으로 쓴다.
+
 ## 사용 흐름
 
 1. MIDI를 올린다. MusicXML도 넣으면 악보와 연주를 맞춘다. MIDI만 넣으면 건반 중심 영상이 된다. 브라우저 전용 모드에서는 정렬 방식(자동·V1·V2-A/B/C)을 고르거나 기존 프로젝트를 다시 분석할 수 있다. 반복 악보를 전개할 때는 음자리표·조표·박자·템포·옥타브 기호의 상태를 반복 진입 지점에 맞춰 복원한다.
@@ -44,6 +47,8 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 3. 악보·MIDI·음원은 파일 칸에 드롭해 넣을 수 있다. 저장한 `.scoremotion` 프로젝트를 다시 열거나, 프로젝트 파일을 교체한 뒤 문제가 있으면 바로 되돌릴 수 있다. 직접 녹음한 연주 음원이 있다면 자동 동기화 결과를 확인하고 파형 위에서 기준점을 고친다.
 4. 악보 배치, 건반·낙하 노트, 빛 효과, 카메라와 싱크를 조정하며 미리보기를 확인한다. 악보 기호 편집에서는 연결된 글자·기호와 일부 곡선을 옮기거나 숨기고, 곡률과 정렬도 조절할 수 있다. 조판 스타일과 선 굵기·재질·발광을 고르거나 디자인 프리셋을 저장할 수 있다. 색상 참고 이미지에서 대표 색을 고르고, 멜로디 강조 베타의 분석 방식과 발광 강도도 조절할 수 있다.
 5. 지원 브라우저에서는 WebCodecs로 MP4를 만든다. 시작할 때 현재 출력 설정의 인코더 지원 여부를 다시 확인한다. 폴더 접근을 지원하는 브라우저에서는 상단 **일괄 렌더링**으로 여러 `.scoremotion` 파일을 순서대로 MP4로 만들 수 있다. 로컬 앱에서는 Chromium·FFmpeg 출력도 쓸 수 있다.
+
+일괄 렌더링의 **자동 최적화 후 렌더링**은 짧은 구간으로 여러 출력 설정을 비교하고, 디코딩한 MP4 샘플을 확인한 뒤 전체 영상을 출력한다. **종합 진단 출력**은 비교 결과만 저장하고 전곡 영상은 만들지 않는다. 진단 화면과 JSON 보고서에서 단계별 시간·프레임 수를 확인할 수 있다. 후보 탐색과 장치별 성능 차이 때문에 예상 소요 시간은 고정돼 있지 않다.
 
 화면은 한국어·영어·일본어를 지원한다. MusicXML의 이조 정보와 오선별 발광색도 읽는다. 복잡한 반복기호, 자동 싱크, 브라우저 지원 범위는 [알려진 제한](docs/BROWSER_ONLY_CLOUDFLARE.md#작업하면서-확인한-제약)을 확인하면 된다.
 
@@ -61,6 +66,7 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 | --- | --- |
 | `app.py`, `render_video.py` | 로컬 API와 서버 영상 출력 |
 | `static/` | 공통 미리보기·영상 무대, 효과, 언어팩, 브라우저 저장소 |
+| `site/`, `journal/`, `seo/` | 공개 페이지, 저널 원본·템플릿, 검색·공유 자료 |
 | `scripts/build_pages_static.py` | API 없는 Cloudflare Pages 정적 배포본 생성 |
 | `examples/` | 예제 목록과 MusicXML·MIDI 파일 |
 | `tests/` | Python·JavaScript 회귀 및 렌더링 검증 |

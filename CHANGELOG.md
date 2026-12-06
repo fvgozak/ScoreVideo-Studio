@@ -14,6 +14,18 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-12-06 — 공개 페이지와 출력 경로 진단
+
+스튜디오 바깥에서 사용법을 찾을 수 있도록 소개·기능·가이드·저널 페이지를 만들었다. 일괄 출력에는 후보 설정을 짧게 비교하고 검증한 뒤 전체 영상을 만드는 경로와 원인 분석용 진단을 추가했다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/47b88fc).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| 공개 사이트·저널 | 소개·기능·가이드 페이지를 한국어·영어·일본어로 제공한다. 저널은 세 언어 Markdown 원본에서 페이지·사이트맵을 생성하며, 초안은 공개하지 않는다. 공유 이미지, 검색 메타데이터와 크롤러 파일도 정적 빌드에 넣었다. | [사이트 페이지](https://github.com/fvgozak/ScoreVideo-Studio/tree/47b88fc/site), [저널 생성기](https://github.com/fvgozak/ScoreVideo-Studio/blob/47b88fc/scripts/build_journal.py), [정적 빌드](https://github.com/fvgozak/ScoreVideo-Studio/blob/47b88fc/scripts/build_pages_static.py) |
+| 일괄 출력·진단 | 5초 또는 10초 구간에서 인코더·전달 방식·대기열·SVG 준비 경로를 비교한다. 후보 MP4의 일부 프레임을 다시 디코딩해 원본 샘플과 비교하고, 통과한 설정으로 전체 출력을 시도한다. 검증된 설정은 조건을 다시 확인한 뒤 재사용하며 실패 시 기준 경로로 돌아간다. 개별 파이프라인 진단과 독립 인코더 검사 화면도 넣었다. | [일괄 출력](https://github.com/fvgozak/ScoreVideo-Studio/blob/47b88fc/static/batch-render-v20713.js), [MP4 샘플 검증](https://github.com/fvgozak/ScoreVideo-Studio/blob/47b88fc/static/offline/adaptive-quality-v20717.js), [인코더 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/47b88fc/static/encoder-benchmark-v207162.mjs) |
+| 악보·GPU 경로 | 긴 악보 SVG의 자원 사용과 절단 구간을 더 자세히 기록하고, 안전한 도형에만 공간 인덱스를 적용한다. 결과 픽셀이 원본 경로와 다르면 중단한다. 건반 WebGL 경로의 반복 상태 조회도 줄이고 렌더링 단계별 수치를 남긴다. | [SVG 합성](https://github.com/fvgozak/ScoreVideo-Studio/blob/47b88fc/static/gpu-composer.js), [건반 렌더러](https://github.com/fvgozak/ScoreVideo-Studio/blob/47b88fc/static/dynamic-fx/renderer.js), [브라우저 출력](https://github.com/fvgozak/ScoreVideo-Studio/blob/47b88fc/static/offline/offline.js) |
+
+확인한 것: 적응형 출력·진단·SVG·건반 렌더링 회귀 검사, 저널 원본과 24개 공개 페이지의 주소·링크·사이트맵 검사, 세 언어 키와 Pages 빌드가 통과했다. Chromium에서 실제 OSMD 악보와 도형 예제의 SVG 픽셀 일치 및 불일치 차단을 확인했다. 실제 곡의 전곡 MP4 출력 속도와 화질을 여러 장치에서 비교한 결과는 이번 기록에 포함하지 않았다.
+
 ## 2026-12-02 — 일괄 출력 진단과 Pages 작업 화면
 
 일괄 출력이 멈춘 것처럼 보일 때 어느 단계에서 시간이 걸리는지 확인할 수 있게 했다. 중단·정리 과정이 불확실하면 다음 곡을 시작하지 않도록 대기열도 손봤다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/9c1d013).
