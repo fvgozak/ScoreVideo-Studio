@@ -14,6 +14,18 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-12-08 — 일괄 출력 저장과 작업 순서
+
+일괄 출력에서 폴더를 고르지 않아도 브라우저 다운로드로 결과를 받을 수 있게 했다. 중단한 작업은 다시 대기 상태로 돌리고 순서를 바꿀 수 있다. 빠른 출력은 곡마다 진단용 영상을 만들지 않도록 조정했다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/85d0e98).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| 결과 저장 | 출력 폴더를 선택 사항으로 바꾸고, 폴더가 없으면 브라우저 다운로드를 요청한다. 자동 다운로드가 막힌 경우 작업 목록의 링크로 다시 받을 수 있다. 임시 출력 파일을 정리하기 전에 다운로드용 데이터를 준비한다. | [다운로드 처리](https://github.com/fvgozak/ScoreVideo-Studio/blob/85d0e98/static/batch-render-v20713.js), [화면 안내](https://github.com/fvgozak/ScoreVideo-Studio/blob/85d0e98/static/index.html) |
+| 빠른 출력 | 평소 일괄 출력은 매번 5초·10초 후보 영상을 만들지 않는다. 같은 프로젝트와 환경에서 검증된 설정이 있으면 확인 후 사용하고, 맞는 근거가 없으면 기본 경로로 전체 영상을 만든다. 새로운 후보 비교는 **종합 진단 출력**에서 실행한다. | [설정 선택](https://github.com/fvgozak/ScoreVideo-Studio/blob/85d0e98/static/batch-render-v20713.js), [출력 중 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/85d0e98/static/offline/instant-adaptive-v207174.mjs) |
+| 작업 대기열 | 대기 중인 곡의 순서를 버튼이나 드래그로 바꾸고, 실패한 항목을 개별 재시도할 수 있다. 중단된 항목은 처음부터 다시 시작하며 이미 끝난 항목은 유지한다. | [대기열](https://github.com/fvgozak/ScoreVideo-Studio/blob/85d0e98/static/batch-render-v20713.js), [브라우저 검사](https://github.com/fvgozak/ScoreVideo-Studio/blob/85d0e98/tests/validate_queue_controls_v207175.py) |
+
+확인한 것: 대기열·다운로드·빠른 출력 회귀 검사와 기존 렌더링·프로젝트 상태·번역·정적 빌드 검사가 통과했다. Chromium에서 실제 다운로드와 화면 조작을 확인했지만 영상 렌더러는 모의 구현을 사용했다. 실제 곡의 전곡 MP4 인코딩과 장치별 성능은 이번에 측정하지 않았다.
+
 ## 2026-12-06 — 공개 페이지와 출력 경로 진단
 
 스튜디오 바깥에서 사용법을 찾을 수 있도록 소개·기능·가이드·저널 페이지를 만들었다. 일괄 출력에는 후보 설정을 짧게 비교하고 검증한 뒤 전체 영상을 만드는 경로와 원인 분석용 진단을 추가했다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/47b88fc).
