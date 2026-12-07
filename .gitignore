@@ -51,6 +51,10 @@ static/*.bak*
 !/tests/validate_batch_ui_v20713.py
 !/tests/validate_batch_render_v20713.py
 !/tests/validate_svg_spatial_v207172.py
+!/tests/validate_batch_download_v207173.py
+!/tests/validate_instant_adaptive_v207174.py
+!/tests/validate_queue_controls_v207175.py
+!/tests/validate_comprehensive_diagnostic_v207171.py
 /tests/test_engraving_presets_installer_v15.py
 /tests/test_*_installer_*.py
 /tests/test_osmd_fit_v*.py

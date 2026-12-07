@@ -51,7 +51,7 @@
 
   async function engine(){
     if(!modulePromise){
-      const path=`/static/offline/offline.js?v=localaudio1&parallelAudio1&crossDiag207161=1&pipeline207163=1&adaptive207164=1&svg207165=1&svgPipeline2071661=1&svgCamera2071662=1&gpuFast2071665=1&svgPrefetch20712=1&adaptive20717=1&spatial207172=1${moduleAttempt?`&retry=${moduleAttempt}`:''}`;
+      const path=`/static/offline/offline.js?v=localaudio1&parallelAudio1&crossDiag207161=1&pipeline207163=1&adaptive207164=1&svg207165=1&svgPipeline2071661=1&svgCamera2071662=1&gpuFast2071665=1&svgPrefetch20712=1&adaptive20717=1&spatial207172=1&instant207174=1${moduleAttempt?`&retry=${moduleAttempt}`:''}`;
       modulePromise=import(path).catch(async error=>{modulePromise=null;moduleAttempt++;throw await moduleFailure(error,path);});
     }
     await modulePromise;
@@ -59,7 +59,7 @@
     return root.ScoreOfflinePrototype;
   }
 
-  async function run({fps,quality='high',bitrate='auto',maxEncodeInFlight=2,videoEngine='canvas',benchmarkSeconds=0,pipelineMode=null,adaptiveTransfer=false,svgProfile165=null,adaptive17=null,onProgress=()=>{}}){
+  async function run({fps,quality='high',bitrate='auto',maxEncodeInFlight=2,videoEngine='canvas',benchmarkSeconds=0,pipelineMode=null,adaptiveTransfer=false,svgProfile165=null,adaptive17=null,instant174=null,onProgress=()=>{}}){
     if(running)throw Error('다른 오프라인 MP4 출력이 진행 중입니다.');
     running=true;cancelled=false;
     const timer=setInterval(()=>{if(root.__offlineProgress)onProgress(root.__offlineProgress);},1000);
@@ -73,7 +73,7 @@
       if(pipelineMode!==null&&(!benchmarkSeconds||!['baseline','scene','compose','sync','discard','direct-transfer','parity'].includes(pipelineMode)))throw Error('Invalid pipeline diagnostic');
       const noVideo=['scene','compose','sync','parity'].includes(pipelineMode),noFile=noVideo||pipelineMode==='discard';
       const metrics=await api.run(noVideo?'compose':'full',{fps,fullSong:!benchmarkSeconds,seconds:excerpt||30,audioMode:benchmarkSeconds?'none':'source',storage:pipelineMode==='discard'?'discard':'opfs',pipelineMode,adaptiveTransfer,svgProfile165,adaptive17,
-        pianoMode:'baseline',videoQuality:quality,videoBitrate:bitrate,maxEncodeInFlight:root.__scoreMotionExportLabV20712?.queue??maxEncodeInFlight,videoEngine,svgPrefetch:root.__scoreMotionExportLabV20712?.prefetch??false});
+        instant174,pianoMode:'baseline',videoQuality:quality,videoBitrate:bitrate,maxEncodeInFlight:root.__scoreMotionExportLabV20712?.queue??maxEncodeInFlight,videoEngine,svgPrefetch:root.__scoreMotionExportLabV20712?.prefetch??false});
       if(benchmarkSeconds)metrics.benchmark={kind:'video-only-excerpt',maxSeconds:benchmarkSeconds,startSeconds:0,seconds:metrics.seconds,audioIncluded:false};
       if(cancelled){await api.release();throw Error('Cancelled');}
       if(noFile)return {file:null,metrics};

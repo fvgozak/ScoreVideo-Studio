@@ -6,3 +6,18 @@ body.batch-worker-v20713{overflow:hidden}body.batch-worker-v20713 .app{height:10
 #batchDiag207132{border:1px solid #435364;border-radius:10px;padding:12px;margin:14px 0}#batchDiag207132 h3{font-size:14px;margin:0 0 10px}#batchDiag207132 dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 8px}#batchDiag207132 dt{font-size:11px;color:#a9bac8}#batchDiag207132 dd{font-size:15px;font-variant-numeric:tabular-nums;margin:4px 0;overflow-wrap:anywhere}#batchDiag207132 .batch-diag-phase{grid-column:1/-1}#batchWarning207132{white-space:pre-wrap;overflow-wrap:anywhere;color:#ffd298;font-size:12px;margin:6px 0 0}#batchWarning207132:empty{display:none}@media(max-width:600px){#batchDiag207132 dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #batchDialog20713 .batch-advice{margin-top:7px;color:#b9dce0;font-size:12px;line-height:1.5}#batchDialog20713 .batch-advice summary{cursor:pointer;font-weight:600}#batchDialog20713 .batch-advice-body p{margin:6px 0;color:#e4edf5}#batchDialog20713 .batch-status.diagnosed{color:#80d9df}
+
+/* Optional destination / recoverable browser download links */
+#batchDialog20713 .batch-download-link{display:inline-block;margin-top:5px;color:#80d9df;text-decoration:underline;font-size:12px}#batchDialog20713 #batchDestinationHint207173,#batchDialog20713 #batchStartHint207173{margin:4px 0 10px;line-height:1.5}#batchDialog20713 #batchDefault207173[hidden],#batchDialog20713 #batchStartHint207173[hidden]{display:none!important}
+/* Queue ordering and resume V207175 */
+#batchDialog20713 .batch-order175{font-size:12px;color:#a9bac8;min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
+#batchDialog20713 li>.batch-actions175{flex:0 0 auto;display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:190px;justify-content:flex-end}
+#batchDialog20713 .batch-actions175 button{min-width:32px;min-height:32px;padding:5px 8px;font-size:12px}
+#batchDialog20713 .batch-grip175{cursor:grab;color:#a9bac8;padding:4px;font-size:19px;user-select:none}
+#batchDialog20713 .batch-grip175:active{cursor:grabbing}
+#batchDialog20713 .batch-drop-before175{box-shadow:inset 0 2px #72d1d7}
+#batchDialog20713 .batch-drop-after175{box-shadow:inset 0 -2px #72d1d7}
+#batchDialog20713 .batch-status.cancelled{color:#ffd298}
+#batchDialog20713 #batchQueueHint207175{margin:8px 0 0}
+#batchDialog20713 #batchQueueHint207175[hidden]{display:none!important}
+@media(max-width:600px){#batchDialog20713 li{flex-wrap:wrap;gap:6px}#batchDialog20713 li>div:first-of-type{flex:1 1 65%}#batchDialog20713 li>.batch-actions175{max-width:none;margin-left:auto}}

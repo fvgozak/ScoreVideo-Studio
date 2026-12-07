@@ -6,6 +6,7 @@ import {VideoEncodeQueue} from './video-encode-queue.js?v=20712';
 import {findDirectEncoderConfig,DirectVideoEncoderSource} from './direct-video-encoder.js?v=crossDiag207161';
 import {Mp4Diagnostics} from './mp4-diagnostics.js?v=packetbacklog1';
 import {sampleRgb17,validateMp417} from './adaptive-quality-v20717.js?v=1';
+import {selectTransfer174,createTransferGuard174,environmentKey174} from './instant-adaptive-v207174.mjs';
 
 const average=items=>items.reduce((sum,item)=>sum+item,0)/Math.max(1,items.length);
 function summary(items){const sorted=[...items].sort((a,b)=>a-b);return {totalMs:Math.round(items.reduce((sum,item)=>sum+item,0)),avgMs:+average(items).toFixed(3),p95Ms:+(sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)]||0).toFixed(3)};}
@@ -97,7 +98,7 @@ let cancelRequested=false,activeAbort=null,releaseResult=null;
 window.ScoreOfflinePrototype={
   cancel(){cancelRequested=true;activeAbort?.abort();},
   async release(){if(releaseResult){await releaseResult();releaseResult=null;}window.__offlineResult=null;},
-  async run(mode,{fps=30,seconds=30,fullSong=false,audioMode='none',storage='memory',cancelAtFrame=null,pianoMode='baseline',capturePixels=false,scoreGlow=true,startSeconds=0,videoQuality='high',videoBitrate='auto',maxEncodeInFlight=2,maxEncoderBacklog=48,opfsChunkMiB=4,videoEngine='canvas',svgPrefetch=false,pipelineMode=null,adaptiveTransfer=false,svgProfile165=null,adaptive17=null}={}){
+  async run(mode,{fps=30,seconds=30,fullSong=false,audioMode='none',storage='memory',cancelAtFrame=null,pianoMode='baseline',capturePixels=false,scoreGlow=true,startSeconds=0,videoQuality='high',videoBitrate='auto',maxEncodeInFlight=2,maxEncoderBacklog=48,opfsChunkMiB=4,videoEngine='canvas',svgPrefetch=false,pipelineMode=null,adaptiveTransfer=false,svgProfile165=null,adaptive17=null,instant174=null}={}){
   if(pipelineMode!==null&&(!PIPELINE_MODES163.includes(pipelineMode)||fullSong||audioMode!=='none'||seconds>10||!(seconds>0)||mode==='simple'))throw Error('Invalid isolated pipeline diagnostic');
   if(pipelineMode!==null&&(['scene','compose','sync','parity'].includes(pipelineMode)!==(mode==='compose')))throw Error('Pipeline mode mismatch');
   if(pipelineMode!==null&&((pipelineMode==='discard')!==(storage==='discard')))throw Error('Pipeline storage mismatch');
@@ -108,6 +109,7 @@ window.ScoreOfflinePrototype={
     if(mode!=='full'||storage!=='opfs'||!q||Object.keys(q).length!==keys.length||!keys.every(k=>Object.hasOwn(q,k))||typeof q.transfer!=='boolean'||!['project','canvas','direct'].includes(q.engine)||!['project','prefer-hardware','no-preference'].includes(q.acceleration)||![1,2,3,4].includes(q.queue)||![16,32,48,64].includes(q.backlog)||![0,512].includes(q.cache)||typeof q.prefetch!=='boolean'||typeof q.parallel!=='boolean'||q.prefetch&&q.parallel||(Object.hasOwn(q,'spatial')&&(typeof q.spatial!=='boolean'||q.spatial&&(q.prefetch||q.parallel)))||![5,10].includes(q.sampleSeconds)||q.transfer!==(fullSong?adaptiveTransfer:pipelineMode==='direct-transfer')||q.parallel!==!!svgProfile165?.optimize||(!fullSong&&(!svgProfile165?.sample||!['baseline','direct-transfer'].includes(pipelineMode))))throw Error('Invalid adaptive V20717 options');
     maxEncodeInFlight=q.queue;maxEncoderBacklog=q.backlog;svgPrefetch=q.prefetch;
   }
+  if(instant174!==null&&(!fullSong||mode!=='full'||pipelineMode!==null||audioMode!=='source'||storage!=='opfs'||typeof instant174!=='object'||(adaptive17?(!Array.isArray(instant174.expected)||instant174.expected.length!==5||typeof instant174.env!=='string'||Object.keys(instant174).length!==5):(!Array.isArray(instant174.hints)||instant174.hints.length>16||Object.keys(instant174).length!==1))))throw Error('Invalid instant adaptive options');
   await window.ScoreOfflinePrototype.release();
   window.__offlineLastMetrics=null;
   cancelRequested=false;
@@ -142,6 +144,9 @@ window.ScoreOfflinePrototype={
   const sceneProfile={followerSeek:[],layerDraw:[],pianoDraw:[],scoreGpuDraw:[],bitMark:[],scoreEditorSeek:[],impactShakeClear:[],impactShakeApply:[]};
   const encoderProbes=[];
   const env=environment(stage,composer);
+  const instantHint174=instant174?.hints?selectTransfer174(instant174.hints,env,{width,height,fps,fxRendererRequested:stage?.settings?.piano?.fxRenderer||'canvas',fxRendererPiano:stage?.piano?.dynamic&&!stage?.settings?.effects?.minimalMode?'dynamic-webgl2':stage?.piano?.gpu?'pixi':'canvas',fxRendererScore:stage?.scoreGpu?'pixi':'canvas',scoreGlow,projectEngine:videoEngine,qualitySetting:videoQuality,bitrateSetting:videoBitrate}):null;
+  const guard174=instantHint174&&composer?.setPipelineDiagnostic163&&document.visibilityState==='visible'?createTransferGuard174(composer,snapshot163,compare163):null;
+  if(guard174)composer.setPipelineDiagnostic163(false);
   const pianoRenderer1665=stage?.piano?.dynamic?.renderer;
   const fastBefore1665=pianoRenderer1665?.fastPath1665?{...pianoRenderer1665.fastPath1665}:null;
   // Only the manual, isolated diagnostic modes use GPU timer queries. Never
@@ -189,6 +194,7 @@ window.ScoreOfflinePrototype={
   const jsHeapStart=performance.memory?.usedJSHeapSize||null;let jsHeapPeak=jsHeapStart||0;
   try{
     document.addEventListener?.('visibilitychange',onVisibility);
+    if(instant174?.expected&&(environmentKey174(env)!==instant174.env||width!==instant174.width||height!==instant174.height||fps!==instant174.fps))throw Error('Instant exact profile environment or output size changed');
     if(audioMode==='source'){
       if(generatedAudio){
         // Generated MIDI is encoded to AAC from short PCM buffers directly.
@@ -319,6 +325,8 @@ window.ScoreOfflinePrototype={
         rasterCachePeakBytes=Math.max(rasterCachePeakBytes,metrics.rasterCacheBytes||0);
         if(frame===0){pianoLayerInfo=metrics.pianoLayerInfo||[];keyboardCamera=metrics.keyboardCamera||null;
           keyboardPixelProbe=metrics.keyboardPixelProbe||null;}}
+      // Compare within the real export before submitting this frame. No trial MP4.
+      if(guard174&&!guard174.finished&&guard174.shouldCheck(frame,fps,frameCount))await guard174.check(time,frame);
       times.compose.push(performance.now()-before);
       if(pipelineMode==='sync'){
         const t=performance.now();gpuContexts163=finishGpu163(stage,composer);gpuSyncTimes163.push(performance.now()-t);
@@ -329,6 +337,7 @@ window.ScoreOfflinePrototype={
         const pixels=snapshot163(composer.canvas);
         const digest=await crypto.subtle.digest('SHA-256',pixels);
         svgSamples165.push({frame,time,pixels:pixels.length/4,sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')});
+        if(instant174?.expected){const actual=svgSamples165.at(-1),expected=instant174.expected[svgSamples165.length-1];if(!expected||actual.frame!==expected.frame||actual.time!==expected.time||actual.pixels!==expected.pixels||actual.sha256!==expected.sha256)throw Error('Instant exact profile raw sample changed');}
         if(adaptive17)qualityRefs17.push({frame,time,...sampleRgb17(pixels,width,height)});
         svgSampleMs165+=performance.now()-sampleStart;
       }
@@ -395,6 +404,7 @@ window.ScoreOfflinePrototype={
     const result={mode,pianoMode,pianoOptimizationApplied:false,scoreGlow,startSeconds,width,height,fps,seconds,frames:completed,bytes,
       videoEngine:pipelineMode&&!videoQueue?null:window.__scoreMotionActiveVideoEngine||'canvas',directEncoder:directSource?.snapshot()||null,
       ...(svgProfile165?{svgOptimization165:{version:'2.0.7.16.6.2',enabled:svgProfile165.optimize,stats:composer?.svg165?{...composer.svg165}:null,samples:svgSamples165,sampleMs:svgSampleMs165,scope:'Frame-local camera-grid and oversized visible miss pairs; max 2 concurrent requests; verified native cache reuse/prune; logical budget may be exceeded by current-frame working set; raw sample SHA-256'}}:{}),
+      ...(instant174?.hints?{instant174:guard174?guard174.report():{transfer:false,reason:'no-compatible-device-hint',checks:[]}}:{}),
       ...(adaptiveTransfer?{adaptiveTextureTransfer:{mode:'direct-transfer',mirror:{...composer.pipeline163}}}:{}),
       ...(pipelineMode?{pipelineDiagnostics:{version:'2.0.7.16.3',mode:pipelineMode,mirror:composer?.pipeline163?{...composer.pipeline163}:null,
         gpuCompletion:gpuSyncTimes163.length?summary(gpuSyncTimes163):null,gpuContexts:gpuContexts163,parity:parity163,parityMs:parityMs163,
@@ -445,7 +455,7 @@ window.ScoreOfflinePrototype={
     directSource?.abort();
     if(output&&!finalized)try{await settleWithin(output.cancel());}catch(_){}
     if(audioTask)try{await settleWithin(audioTask);}catch(_){}
-    if(opfs)try{await opfs.directory.removeEntry(opfs.name);releaseResult=null;window.__offlineResult=null;}catch(clean){if(adaptive17)throw Object.assign(Error(String(error?.message||error)+'; OPFS cleanup: '+String(clean?.message||clean)),{cleanupUnconfirmed:true});}
+    if(opfs)try{await opfs.directory.removeEntry(opfs.name);releaseResult=null;window.__offlineResult=null;}catch(clean){if(adaptive17||instant174)throw Object.assign(Error(String(error?.message||error)+'; OPFS cleanup: '+String(clean?.message||clean)),{cleanupUnconfirmed:true});}
     throw error;}
   finally{
     document.removeEventListener?.('visibilitychange',onVisibility);

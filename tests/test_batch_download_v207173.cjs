@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path');
+const {Queue,prepareDownload173,requestDownload173}=require(path.resolve(process.argv[2]||'.','static/batch-render-v20713.js'));
+(async()=>{
+ const original=new Blob([Uint8Array.from([0,1,2,255]),'video bytes']);const d=await prepareDownload173(original,'A/B.scoremotion');assert.equal(d.name,'A_B.mp4');const result=await fetch(d.url);assert.equal(result.headers.get('Content-Type'),'video/mp4');assert.deepEqual(new Uint8Array(await result.arrayBuffer()),new Uint8Array(await original.arrayBuffer()));
+ let clicked=0,removed=0;global.document={createElement:()=>({click(){clicked++;assert.equal(this.href,d.url);assert.equal(this.download,d.name);},remove(){removed++;}}),body:{append(){}}};requestDownload173(d);assert.equal(clicked,1);assert.equal(removed,1);URL.revokeObjectURL(d.url);await assert.rejects(fetch(d.url));
+ await assert.rejects(prepareDownload173(new Blob([]),'Empty'),/Incomplete/);await assert.rejects(prepareDownload173({size:2,stream:()=>new ReadableStream({start(c){c.enqueue(Uint8Array.of(1));c.close();}})},'Truncated'),/Incomplete/);
+ let releases=0;const q=new Queue({run:async()=>({file:new Blob(['video']),metrics:{},release:async()=>{releases++;}}),save:async(blob,name,m,job)=>{assert.equal(job.name,name);job.outputDelivery='browser-download-requested';const entry=await prepareDownload173(blob,name);URL.revokeObjectURL(entry.url);return entry.name;}});q.add({name:'a.scoremotion'},'');q.add({name:'b.scoremotion'},'');await q.start();assert.equal(releases,2);assert(q.jobs.every(j=>j.state==='done'));for(const j of q.report().jobs){assert.equal(j.outputDelivery,'browser-download-requested');assert.equal(j.attempts[0].outputDelivery,'browser-download-requested');assert(!JSON.stringify(j).includes('blob:'));}
+ console.log('PASS: download preparation, exact bytes, safe filename, truncated/empty stream rejection, delivery status, URL release and sequential queue');
+})().catch(e=>{console.error(e);process.exitCode=1;});
