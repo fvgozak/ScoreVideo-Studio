@@ -50,6 +50,8 @@ npx wrangler pages deploy dist --project-name scoremotion --branch main
 
 일괄 렌더링의 **빠른 최적화 렌더링**은 곡마다 시험 영상을 만들지 않는다. 이전에 검증한 설정이 현재 프로젝트·환경과 맞으면 확인 후 사용하고, 그렇지 않으면 기본 경로로 출력한다. **종합 진단 출력**은 짧은 구간으로 후보를 비교하고 결과만 저장한다. 전곡 영상은 만들지 않는다. 중단한 항목은 처음부터 다시 시작할 수 있고, 대기 중인 곡의 순서도 바꿀 수 있다. 진단 화면과 JSON 보고서에서 단계별 시간·프레임 수를 확인할 수 있다.
 
+브라우저의 전곡 MP4 출력은 지원 환경에서 인코딩과 임시 파일 저장을 별도 Worker에서 처리한다. Worker나 프레임 전달을 지원하지 않는 환경에서는 가능한 기존 출력 경로를 사용한다.
+
 화면은 한국어·영어·일본어를 지원한다. MusicXML의 이조 정보와 오선별 발광색도 읽는다. 복잡한 반복기호, 자동 싱크, 브라우저 지원 범위는 [알려진 제한](docs/BROWSER_ONLY_CLOUDFLARE.md#작업하면서-확인한-제약)을 확인하면 된다.
 
 실연 음원 동기화는 원본 MIDI와 오디오를 수정하지 않고 시간 대응점을 저장한다. 자동 분석 뒤 파형 편집기에서 결과를 확인하고 적용하는 방식이다. Petaluma 스타일에 쓰는 글꼴 윤곽 데이터와 수정된 OSMD는 저장소에 함께 넣었다. 사용한 글꼴과 라이브러리의 고지는 각각 `static/PETALUMA-OFL.txt`, `static/vendor/opensheetmusicdisplay.min.js.LICENSE.txt`에 있다.
@@ -87,6 +89,7 @@ node tests/test_layout_director_v14.cjs . --installed
 node tests/test_trill_light.cjs
 node tests/test_adaptive_composition_v206.cjs
 .venv/bin/python tests/validate_local_mp4_audio_browser.py
+.venv/bin/python tests/validate_mp4_worker_browser.py
 ```
 
 브라우저 검사는 Playwright Chromium으로 돌린다. 전체 회귀 검사와 MP4 픽셀 확인 범위는 [QA 문서](docs/qa/README.md)와 [렌더 엔진 점검](docs/RENDER_ENGINE_AUDIT_v20.md)에 남겼다.

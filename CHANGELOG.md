@@ -14,6 +14,18 @@ ScoreMotion을 만들면서 바꾼 내용을 커밋 날짜순으로 남긴다. �
 
 브라우저 전용 버전의 프로젝트는 그 기기·사이트의 IndexedDB에 저장된다. `.scoremotion` 파일로 내보내거나 다시 열 수 있고, `project.json`의 `schema_version`은 1이다. 로컬 서버 버전과의 차이는 [README](README.md)에 적었다. 아래 측정값은 해당 곡과 환경에서 확인한 결과다.
 
+## 2026-12-11 — MP4 Worker와 렌더링 경로 정리
+
+브라우저 MP4 출력에서 인코딩과 임시 파일 쓰기를 별도 Worker로 옮길 수 있는 경로를 추가했다. 악보·건반 합성에서도 프레임마다 반복하던 계산과 할당을 줄였다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/8581fd1).
+
+| 영역 | 바꾼 내용 | 코드 |
+| --- | --- | --- |
+| 브라우저 MP4 | 지원 환경의 전곡 출력에서 H.264 인코딩, AAC 음원 처리, MP4 묶기와 OPFS 쓰기를 Worker로 실행한다. 프레임 전달을 드라이버가 거부하면 인코딩만 메인 스레드에 두는 경로를 시도하고, Worker를 쓸 수 없으면 기존 출력 경로로 돌아간다. 시작 실패 시 임시 파일을 정리한다. | [Worker](https://github.com/fvgozak/ScoreVideo-Studio/blob/8581fd1/static/offline/mp4-encode-worker.js), [연결·정리](https://github.com/fvgozak/ScoreVideo-Studio/blob/8581fd1/static/offline/mp4-worker-client.js), [출력 선택](https://github.com/fvgozak/ScoreVideo-Studio/blob/8581fd1/static/offline/offline.js) |
+| 렌더링 계산 | 건반 빛·노트·입자용 배열을 재사용하고 WebGL 설정 조회를 줄였다. 긴 악보 SVG의 절단 템플릿을 재사용하고 필요한 구간의 디코딩을 병렬로 준비한다. 카메라 확대 중 출력 좌표와 악보 음표 빛의 캐시 경로도 손봤다. | [건반 렌더러](https://github.com/fvgozak/ScoreVideo-Studio/blob/8581fd1/static/dynamic-fx/renderer.js), [악보 합성](https://github.com/fvgozak/ScoreVideo-Studio/blob/8581fd1/static/gpu-composer.js), [악보 발광](https://github.com/fvgozak/ScoreVideo-Studio/blob/8581fd1/static/score-core.js) |
+| 일괄 작업·정적 파일 | 일괄 출력 중 편집 화면의 유휴 GPU 자원을 해제하고 끝난 뒤 다시 준비한다. Pages의 번들 라이브러리와 오디오 정적 파일에는 별도 캐시 시간을 지정했다. | [작업 화면](https://github.com/fvgozak/ScoreVideo-Studio/blob/8581fd1/static/app.js), [Pages 헤더](https://github.com/fvgozak/ScoreVideo-Studio/blob/8581fd1/deployment/cloudflare/_headers) |
+
+확인한 것: 기존 악보·GPU 합성·출력·프로젝트 상태 회귀 검사와 세 언어 키, 정적 빌드가 통과했다. Chromium에서 30프레임 H.264와 AAC 음원을 Worker로 묶은 MP4를 OPFS에 저장했고, Worker 시작 실패 뒤 임시 파일 제거도 확인했다. 실제 OSMD 악보의 SVG 픽셀 비교도 통과했다. 여러 분 길이의 실제 곡 출력과 Windows GPU 성능은 이번에 측정하지 않았다.
+
 ## 2026-12-08 — 일괄 출력 저장과 작업 순서
 
 일괄 출력에서 폴더를 고르지 않아도 브라우저 다운로드로 결과를 받을 수 있게 했다. 중단한 작업은 다시 대기 상태로 돌리고 순서를 바꿀 수 있다. 빠른 출력은 곡마다 진단용 영상을 만들지 않도록 조정했다. [이번 소스 변경 전체 보기](https://github.com/fvgozak/ScoreVideo-Studio/commit/85d0e98).
