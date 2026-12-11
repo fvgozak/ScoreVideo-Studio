@@ -201,10 +201,11 @@
      const base=score.getBoundingClientRect(),stage=this.viewport.getBoundingClientRect();
      if(!base.width||!base.height||!stage.width||!stage.height)return;
      const commands=[],scoreScaleX=base.width/score.clientWidth,scoreScaleY=base.height/score.clientHeight;
+     const pointCache=root.ScoreStudio.createPointFrameCache?.(score,base)||null;
      const toScore=(x,y)=>({
        x:(stage.left+x*stage.width/this.viewport.clientWidth-base.left)/scoreScaleX,
        y:(stage.top+y*stage.height/this.viewport.clientHeight-base.top)/scoreScaleY});
-     const pointOf=element=>root.ScoreStudio.gpuScorePoint(element,score);
+     const pointOf=element=>root.ScoreStudio.gpuScorePoint(element,score,pointCache);
      for(const command of this.layer?.gpuCommands||[]){
        if(command.kind==='trailRibbon'){
          commands.push({...command,a:{...command.a,...toScore(command.a.x,command.a.y)},
@@ -216,19 +217,65 @@
      }
      for(const active of this.follower.activeNodes||[]){
        const el=active.el;if(!el?.classList?.contains('score-glowing'))continue;
-       const rect=el.getBoundingClientRect();if(!rect.width||!rect.height)continue;
        const point=pointOf(el);if(!point)continue;
-       const style=getComputedStyle(el),color=style.getPropertyValue('--score-note-active').trim()||this.follower.colors().glow;
-       const blur=parseFloat(style.getPropertyValue('--score-glow-blur'))||3;
-       let headWidth=rect.width,headHeight=rect.height,rotation=0;
+       let color=active.color,blur=active.blurPx;
+       if(!color||!Number.isFinite(blur)){
+         const style=getComputedStyle(el);
+         if(!color)color=style.getPropertyValue('--score-note-active').trim()||this.follower.colors().glow;
+         if(!Number.isFinite(blur))blur=parseFloat(style.getPropertyValue('--score-glow-blur'))||3;
+       }
+       let headWidth=0,headHeight=0,rotation=0;
+       const svg=el.ownerSVGElement;
+       const rev=svg?.getAttribute?.('data-score-editor-revision')||'';
+       const moving=Boolean(el.classList?.contains('score-note-moving')||el.parentElement?.classList?.contains('score-note-moving'));
        if(typeof el.getBBox==='function'&&typeof el.getScreenCTM==='function')try{
-         const box=el.getBBox(),matrix=el.getScreenCTM();
-         if(matrix&&box.width&&box.height){
-           headWidth=box.width*Math.hypot(matrix.a,matrix.b);
-           headHeight=box.height*Math.hypot(matrix.c,matrix.d);
-           rotation=Math.atan2(matrix.b,matrix.a);
+         let box=el.__smBBox;
+         if(!box||box.svg!==svg||box.rev!==rev){
+           const b=el.getBBox();
+           box=el.__smBBox={svg,rev,width:b.width,height:b.height};
+         }
+         if(box.width&&box.height){
+           let matrix=null;
+           if(svg&&!moving&&pointCache){
+             const svgM=pointCache.svgCtm(svg);
+             if(svgM){
+               let rel=el.__smRelMat;
+               if(!rel||rel.svg!==svg||rel.rev!==rev){
+                 const elM=el.getScreenCTM();
+                 if(elM){
+                   const det=svgM.a*svgM.d-svgM.b*svgM.c;
+                   if(Math.abs(det)>1e-9){
+                     // rel = svgM^-1 * elM (2x2 linear part only)
+                     rel=el.__smRelMat={svg,rev,
+                       a:(svgM.d*elM.a-svgM.c*elM.b)/det,
+                       b:(-svgM.b*elM.a+svgM.a*elM.b)/det,
+                       c:(svgM.d*elM.c-svgM.c*elM.d)/det,
+                       d:(-svgM.b*elM.c+svgM.a*elM.d)/det};
+                   }
+                 }
+               }
+               if(rel){
+                 matrix={
+                   a:svgM.a*rel.a+svgM.c*rel.b,
+                   b:svgM.b*rel.a+svgM.d*rel.b,
+                   c:svgM.a*rel.c+svgM.c*rel.d,
+                   d:svgM.b*rel.c+svgM.d*rel.d
+                 };
+               }
+             }
+           }
+           if(!matrix)matrix=el.getScreenCTM();
+           if(matrix){
+             headWidth=box.width*Math.hypot(matrix.a,matrix.b);
+             headHeight=box.height*Math.hypot(matrix.c,matrix.d);
+             rotation=Math.atan2(matrix.b,matrix.a);
+           }
          }
        }catch(_){}
+       if(!headWidth||!headHeight){
+         const rect=el.getBoundingClientRect();if(!rect.width||!rect.height)continue;
+         headWidth=rect.width;headHeight=rect.height;
+       }
        commands.push({kind:'note',x:point.x,y:point.y,
          radius:Math.max(headWidth/scoreScaleX,headHeight/scoreScaleY)+blur*5,
          width:headWidth/scoreScaleX+blur*7,height:headHeight/scoreScaleY+blur*5,rotation,

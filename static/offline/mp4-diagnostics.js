@@ -71,6 +71,10 @@ export class Mp4Diagnostics {
       else if(this.unencodedFrames<limit)waiter.resolve();
     });
   }
+  fail(error){
+    const err=error instanceof Error?error:new Error(String(error||'Encoder failed'));
+    for(const waiter of [...this._encoderRoomWaiters])waiter.reject(err);
+  }
   canvasSubmit(ms){this.canvasSubmitCount++;this.canvasSubmitSyncMs+=ms;}
   // Mediabunny emits {type:'write',position,data}; preserve these chunks, order,
   // random-access positions and writer backpressure unchanged.

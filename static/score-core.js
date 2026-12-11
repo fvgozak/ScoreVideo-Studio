@@ -1231,9 +1231,17 @@
       return active;
     }
     colorActiveNodes(){
-      this.activeNodes.forEach(({el,velocity,entry})=>{
-        if(this.effects.minimalMode)el.style.setProperty('--score-minimal-color',this.minimalColor(velocity,entry));
-        else el.style.setProperty('--score-note-active',this.eventLightColor(velocity,entry));
+      this.activeNodes.forEach(item=>{
+        const {el,velocity,entry}=item;
+        if(this.effects.minimalMode){
+          const color=this.minimalColor(velocity,entry);
+          item.minimalColor=color;
+          el.style.setProperty('--score-minimal-color',color);
+        }else{
+          const color=this.eventLightColor(velocity,entry);
+          item.color=color;
+          el.style.setProperty('--score-note-active',color);
+        }
       });
     }
     minimalColor(velocity,entry=null){
@@ -1259,9 +1267,10 @@
         const activate=entry=>{
           const el=entry.headEl||entry.el;if(!el)return;
           if((window.ScoreMelodyHighlight?.gain?.(entry,effect.melodyHighlight)??1)<=0)return;
+          const minColor=this.minimalColor(entry.velocity,entry);
           el.classList.add('score-minimal-active');
-          el.style.setProperty('--score-minimal-color',this.minimalColor(entry.velocity,entry));
-          this.activeNodes.push({el,motionEl:entry.el,velocity:entry.velocity,entry});
+          el.style.setProperty('--score-minimal-color',minColor);
+          this.activeNodes.push({el,motionEl:entry.el,velocity:entry.velocity,entry,minimalColor:minColor});
         };
         for(let i=lo;i<events.length&&events[i].audio<=t;i++){
           const entry=events[i];
@@ -1282,14 +1291,16 @@
           const remaining=clamp((hold.endAudio-t)/.28,0,1);
           const melodyGain=window.ScoreMelodyHighlight?.gain?.(hold,effect.melodyHighlight)??1;
           if(melodyGain<=0)continue;
-          el.classList.add('score-glowing');
-          el.style.setProperty('--score-note-active',window.ScoreMelodyHighlight?.lightColor?.(this.eventLightColor(hold.velocity,hold),melodyGain,this.colors().ink)||this.eventLightColor(hold.velocity,hold));
+          const tieColor=window.ScoreMelodyHighlight?.lightColor?.(this.eventLightColor(hold.velocity,hold),melodyGain,this.colors().ink)||this.eventLightColor(hold.velocity,hold);
           const spread=window.ScoreStudio?.pitchLightProfile(hold.pitch)?.spread||1;
-          el.style.setProperty('--score-glow-blur',`${((1.8+1.4*remaining)*spread*Math.sqrt(melodyGain)).toFixed(2)}px`);
-          this.activeNodes.push({el,motionEl,velocity:hold.velocity,entry:hold,age:1,seed:hold.pitch+hold.audio,melodyGain});
+          const tieBlur=Number(((1.8+1.4*remaining)*spread*Math.sqrt(melodyGain)).toFixed(2));
+          el.classList.add('score-glowing');
+          el.style.setProperty('--score-note-active',tieColor);
+          el.style.setProperty('--score-glow-blur',`${tieBlur.toFixed(2)}px`);
+          this.activeNodes.push({el,motionEl,velocity:hold.velocity,entry:hold,age:1,seed:hold.pitch+hold.audio,melodyGain,color:tieColor,blurPx:tieBlur});
         }
       }
-      const box=this.container.getBoundingClientRect();
+      let box=null;
       for(let i=lo;i<events.length&&events[i].audio<=t+.03;i++){
         const entry=events[i],elapsed=t-entry.audio;
         if(entry.nextTrillAudio!=null&&t>=entry.nextTrillAudio)continue;
@@ -1299,7 +1310,9 @@
         const melodyGain=window.ScoreMelodyHighlight?.gain?.(entry,effect.melodyHighlight)??1;
         if(melodyGain<=0)continue;
         const noteLightColor=window.ScoreMelodyHighlight?.lightColor?.(this.eventLightColor(entry.velocity,entry),melodyGain,this.colors().ink)||this.eventLightColor(entry.velocity,entry);
-        this.activeNodes.push({el,motionEl,velocity:entry.velocity,entry,age:elapsed,seed:entry.pitch+entry.audio,melodyGain});
+        const spread=window.ScoreStudio?.pitchLightProfile(entry.pitch)?.spread||1;
+        const blurPx=Number(((2+dyn.intensity*2.2)*spread*Math.sqrt(melodyGain)).toFixed(2));
+        this.activeNodes.push({el,motionEl,velocity:entry.velocity,entry,age:elapsed,seed:entry.pitch+entry.audio,melodyGain,color:noteLightColor,blurPx});
         el.classList.toggle('score-glowing',Boolean(effect.sparkle));
         motionEl.classList.toggle('score-note-moving',Boolean(effect.noteMotion));
         if(effect.noteMotion){
@@ -1307,19 +1320,19 @@
           motionEl.style.setProperty('scale',dyn.scale.toFixed(4));
         }
         el.style.setProperty('--score-note-active',noteLightColor);
-        const spread=window.ScoreStudio?.pitchLightProfile(entry.pitch)?.spread||1;
-        el.style.setProperty('--score-glow-blur',`${((2+dyn.intensity*2.2)*spread*Math.sqrt(melodyGain)).toFixed(2)}px`);
+        el.style.setProperty('--score-glow-blur',`${blurPx.toFixed(2)}px`);
         for(const extra of entry.fallbackHeads||[]){
           extra.el.classList.toggle('score-glowing',Boolean(effect.sparkle));
           extra.el.style.setProperty('--score-note-active',noteLightColor);
-          extra.el.style.setProperty('--score-glow-blur',`${((2+dyn.intensity*2.2)*spread*Math.sqrt(melodyGain)).toFixed(2)}px`);
-          this.activeNodes.push({el:extra.el,velocity:entry.velocity,age:elapsed,seed:entry.pitch+entry.audio});
+          extra.el.style.setProperty('--score-glow-blur',`${blurPx.toFixed(2)}px`);
+          this.activeNodes.push({el:extra.el,velocity:entry.velocity,age:elapsed,seed:entry.pitch+entry.audio,color:noteLightColor,blurPx});
         }
         if(!effect.sparkle||!this.overlay)continue;
         if(this.gpuParticles)continue;
         // Recompute only when a note was not available at layout prepass.
         let cx=entry.noteX,cy=entry.noteY;
         if(!Number.isFinite(cx)||!Number.isFinite(cy)){
+          if(!box)box=this.container.getBoundingClientRect();
           const r=el.getBoundingClientRect();
           if(!r.width||!r.height)continue;
           const scale=this.viewport.getBoundingClientRect().width/this.viewport.clientWidth||1;

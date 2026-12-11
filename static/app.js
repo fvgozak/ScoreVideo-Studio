@@ -2141,7 +2141,22 @@
      }
    };
  }else{
-   batchUi=window.ScoreBatchV20713.mount({blocked:()=>!window.ScoreLocalProjects?.enabled||performanceBusy||portableTransition||alignmentBusy||renderUiActive||offlineActive||!!webmRecorder||$('uploadButton').disabled||window.ScorePerformanceEditor?.isOpen(),pauseEditor:pausePreview,report:message});
+   let batchReleasedParentGpu=false;
+   batchUi=window.ScoreBatchV20713.mount({blocked:()=>!window.ScoreLocalProjects?.enabled||performanceBusy||portableTransition||alignmentBusy||renderUiActive||offlineActive||!!webmRecorder||$('uploadButton').disabled||window.ScorePerformanceEditor?.isOpen(),pauseEditor:pausePreview,report:message,
+     onBatchStart(){
+       if(!stage)return;
+       // Release idle parent WebGL contexts so the batch iframe does not
+       // compete with 2 extra GPU contexts on VRAM-constrained Windows PCs.
+       batchReleasedParentGpu=Boolean(stage.piano||stage.scoreGpu);
+       if(stage.scoreGpu){stage.scoreGpu.dispose();stage.scoreGpu=null;}
+       if(stage.layer)stage.layer.gpuLayer=null;
+       if(stage.piano){stage.piano.dispose();stage.piano=null;}
+     },
+     async onBatchEnd(){
+       if(!batchReleasedParentGpu)return;
+       batchReleasedParentGpu=false;
+       if(stage)await stage.load();
+     }});
  }
 
  // A narrow debug hook to verify preview/export settings parity in browser tests.

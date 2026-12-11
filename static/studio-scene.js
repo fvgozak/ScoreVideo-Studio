@@ -173,13 +173,53 @@
   }
   // Read the final screen-space notehead position after scrolling, zoom and
   // CSS camera transforms, then convert to a target canvas's logical pixels.
-  function gpuScorePoint(element,target){
+  function createPointFrameCache(target,preBox=null){
+    const box=preBox||target?.getBoundingClientRect?.();
+    if(!box||!box.width||!box.height||!target.clientWidth||!target.clientHeight)return null;
+    return {
+      box,scaleX:target.clientWidth/box.width,scaleY:target.clientHeight/box.height,
+      svgs:new Map(),
+      svgCtm(svg){
+        if(!svg)return null;
+        if(this.svgs.has(svg))return this.svgs.get(svg);
+        let m=null;
+        try{m=svg.getScreenCTM?.()||null;}catch(_){m=null;}
+        this.svgs.set(svg,m);
+        return m;
+      }
+    };
+  }
+  function gpuScorePoint(element,target,cache=null){
     if(!element?.getBoundingClientRect||!target)return null;
-    const note=element.getBoundingClientRect(),box=target.getBoundingClientRect();
+    const c=cache||createPointFrameCache(target);
+    if(!c)return null;
+    const svg=element.ownerSVGElement;
+    const moving=Boolean(element.classList?.contains('score-note-moving')||element.parentElement?.classList?.contains('score-note-moving'));
+    if(svg&&!moving){
+      const rev=svg.getAttribute?.('data-score-editor-revision')||'';
+      const cached=element.__smSvgCenter;
+      const m=c.svgCtm(svg);
+      if(m){
+        if(cached&&cached.svg===svg&&cached.rev===rev){
+          const sx=m.a*cached.lx+m.c*cached.ly+m.e;
+          const sy=m.b*cached.lx+m.d*cached.ly+m.f;
+          return {x:(sx-c.box.left)*c.scaleX,y:(sy-c.box.top)*c.scaleY};
+        }
+        const note=element.getBoundingClientRect();
+        if(!note.width&&!note.height)return null;
+        const sx=note.left+note.width*.5,sy=note.top+note.height*.5;
+        const det=m.a*m.d-m.b*m.c;
+        if(Math.abs(det)>1e-9){
+          const dx=sx-m.e,dy=sy-m.f;
+          element.__smSvgCenter={svg,rev,lx:(m.d*dx-m.c*dy)/det,ly:(-m.b*dx+m.a*dy)/det};
+        }
+        return {x:(sx-c.box.left)*c.scaleX,y:(sy-c.box.top)*c.scaleY};
+      }
+    }
+    const note=element.getBoundingClientRect();
     if(!note.width&&!note.height)return null;
-    if(!box.width||!box.height||!target.clientWidth||!target.clientHeight)return null;
-    return {x:(note.left+note.width*.5-box.left)*target.clientWidth/box.width,
-      y:(note.top+note.height*.5-box.top)*target.clientHeight/box.height};
+    return {x:(note.left+note.width*.5-c.box.left)*c.scaleX,
+      y:(note.top+note.height*.5-c.box.top)*c.scaleY};
   }
   // A trail follows only the current graphical system for each hand.
   // Never connect the final note of one printed row to the first of the next.
@@ -291,6 +331,10 @@
       this.atmosphere=document.createElement('div');this.atmosphere.className='studio-atmosphere';
       this.titleBox=document.createElement('div');this.titleBox.className='studio-titles';
       this.titleBox.innerHTML='<div class="studio-title"></div><div class="studio-artist"></div><div class="studio-credit"></div>';
+      this.titleEl=this.titleBox.querySelector('.studio-title');
+      this.artistEl=this.titleBox.querySelector('.studio-artist');
+      this.creditEl=this.titleBox.querySelector('.studio-credit');
+      this._domCache={};
       viewport.appendChild(this.atmosphere);viewport.appendChild(this.titleBox);
       this.scene=normalize({});
       // Independent of scene presets: score FX must follow the score layer toggle.
@@ -314,22 +358,39 @@
       const ctx=this.context,p=frame(s,t),strength=s.fxStrength;
       if(!s.animateBackground)p.glow=follower.colors().glow;
       const sx=this.viewport.scrollLeft,sy=this.viewport.scrollTop;
-      for(const elem of [this.canvas,this.titleBox,this.atmosphere])elem.style.transform=`translate(${sx}px, ${sy}px)`;
-      if(follower.bgLayer){follower.bgLayer.style.transform=`translate(${sx}px, ${sy}px)`;if(s.animateBackground)follower.bgLayer.style.backgroundColor=p.color;else follower.bgLayer.style.backgroundColor=follower.colors().paper;}
-      if(follower.glitterLayer)follower.glitterLayer.style.transform=`translate(${sx}px, ${sy}px)`;
-      this.atmosphere.style.background=s.minimalMode?'none':`radial-gradient(ellipse at ${25+Math.sin(t*.09)*17}% 18%, ${p.glow}35, transparent 58%), radial-gradient(ellipse at 85% 87%, ${p.glow}22, transparent 60%)`;
-      this.atmosphere.style.opacity=s.minimalMode?'0':s.template==='cinematic'?'.32':s.template==='illustrated'?'.1':'.035';
-      this.titleBox.style.fontFamily=FONT_STACKS[s.font];
-      this.titleBox.querySelector('.studio-title').textContent=s.title;
-      this.titleBox.querySelector('.studio-artist').textContent=s.artist;
-      this.titleBox.querySelector('.studio-credit').textContent=s.credit;
+      const dc=this._domCache||(this._domCache={});
+      const tr=`translate(${sx}px, ${sy}px)`;
+      if(dc.tr!==tr){
+        dc.tr=tr;
+        this.canvas.style.transform=tr;this.titleBox.style.transform=tr;this.atmosphere.style.transform=tr;
+      }
+      if(follower.bgLayer){
+        if(follower.bgLayer.__smTr!==tr){follower.bgLayer.__smTr=tr;follower.bgLayer.style.transform=tr;}
+        const bgCol=s.animateBackground?p.color:follower.colors().paper;
+        if(follower.bgLayer.__smBg!==bgCol){follower.bgLayer.__smBg=bgCol;follower.bgLayer.style.backgroundColor=bgCol;}
+      }
+      if(follower.glitterLayer&&follower.glitterLayer.__smTr!==tr){follower.glitterLayer.__smTr=tr;follower.glitterLayer.style.transform=tr;}
+      const atmoBg=s.minimalMode?'none':`radial-gradient(ellipse at ${25+Math.sin(t*.09)*17}% 18%, ${p.glow}35, transparent 58%), radial-gradient(ellipse at 85% 87%, ${p.glow}22, transparent 60%)`;
+      if(dc.atmoBg!==atmoBg){dc.atmoBg=atmoBg;this.atmosphere.style.background=atmoBg;}
+      const atmoOp=s.minimalMode?'0':s.template==='cinematic'?'.32':s.template==='illustrated'?'.1':'.035';
+      if(dc.atmoOp!==atmoOp){dc.atmoOp=atmoOp;this.atmosphere.style.opacity=atmoOp;}
+      const fontStack=FONT_STACKS[s.font];
+      if(dc.font!==fontStack){dc.font=fontStack;this.titleBox.style.fontFamily=fontStack;}
+      const titleEl=this.titleEl||(this.titleEl=this.titleBox.querySelector('.studio-title'));
+      const artistEl=this.artistEl||(this.artistEl=this.titleBox.querySelector('.studio-artist'));
+      const creditEl=this.creditEl||(this.creditEl=this.titleBox.querySelector('.studio-credit'));
+      if(dc.title!==s.title){dc.title=s.title;titleEl.textContent=s.title;}
+      if(dc.artist!==s.artist){dc.artist=s.artist;artistEl.textContent=s.artist;}
+      if(dc.credit!==s.credit){dc.credit=s.credit;creditEl.textContent=s.credit;}
       const duration=Number(follower.audioDuration)||Number(follower.timestamps.at(-1))||30;
       const intro=clamp(Math.min(t/1.1,(6.3-t)/1.1),0,1);
       const outro=clamp(Math.min((t-(duration-5))/1.4,(duration-t)/1.4),0,1);
-      this.titleBox.querySelector('.studio-title').style.opacity=s.showText?String(ease(intro)):0;
-      this.titleBox.querySelector('.studio-artist').style.opacity=s.showText?String(ease(intro)):0;
-      this.titleBox.querySelector('.studio-credit').style.opacity=s.showText?String(ease(outro)):0;
-      this.titleBox.style.color=s.animateBackground?(lightness(p.color)<.18?'#fffdf7':'#303039'):follower.colors().ink;
+      const introOp=s.showText?String(ease(intro)):'0';
+      const outroOp=s.showText?String(ease(outro)):'0';
+      if(dc.introOp!==introOp){dc.introOp=introOp;titleEl.style.opacity=introOp;artistEl.style.opacity=introOp;}
+      if(dc.outroOp!==outroOp){dc.outroOp=outroOp;creditEl.style.opacity=outroOp;}
+      const titleCol=s.animateBackground?(lightness(p.color)<.18?'#fffdf7':'#303039'):follower.colors().ink;
+      if(dc.titleCol!==titleCol){dc.titleCol=titleCol;this.titleBox.style.color=titleCol;}
       this.gpuCommands=[];
       ctx.clearRect(0,0,w,h);
       // Preserve background/title updates, but never paint score light when notation is hidden.
@@ -357,7 +418,8 @@
       const trailDuration=gpuTrails?this.gpuEffects.trails.duration:s.trailDuration;
       const history=Math.max(1.8,s.scoreParticles.on?s.scoreParticles.life:0,(s.fxMode==='trail'||gpuTrails)?trailDuration:0);
       while(low<high){const mid=(low+high)>>>1;if(events[mid].audio<t-history)low=mid+1;else high=mid;}
-      const visible=[],view=this.viewport.getBoundingClientRect(),scale=view.width/this.viewport.clientWidth||1;
+      const visible=[],view=stageBounds,scale=stageScale;
+      const pointCache=gpuFx?createPointFrameCache(this.viewport,view):null;
       const containerBox=follower.container?.getBoundingClientRect?.()||null;
       const containerX=containerBox?(containerBox.left-view.left)/scale:NaN;
       const containerY=containerBox?(containerBox.top-view.top)/scale:NaN;
@@ -375,7 +437,7 @@
         while(accentIndex<accents.length&&accents[accentIndex].time<e.audio-.075)accentIndex++;
         const emphasis=Math.abs((accents[accentIndex]?.time??Infinity)-e.audio)<=.075?
           accents[accentIndex].intensity:0;
-        const gpuPoint=gpuFx?gpuScorePoint(e.headEl||e.el,this.viewport):null;
+        const gpuPoint=gpuFx?gpuScorePoint(e.headEl||e.el,this.viewport,pointCache):null;
         let x=gpuPoint?.x??containerX+e.noteX*cameraScale,
           y=gpuPoint?.y??containerY+e.noteY*cameraScale;
         if(!Number.isFinite(x)||!Number.isFinite(y)){
@@ -416,7 +478,7 @@
           else this.drawScoreImpact(ctx,x,y,age,s.scoreImpactStrength*melodyGain,follower.eventLightColor?.(e.velocity,e)||lightColor,e);
         }
         for(const extra of e.fallbackHeads||[]){
-          const extraPoint=gpuFx?gpuScorePoint(extra.el,this.viewport):null;
+          const extraPoint=gpuFx?gpuScorePoint(extra.el,this.viewport,pointCache):null;
           const extraX=extraPoint?.x??containerX+extra.noteX*cameraScale,
             extraY=extraPoint?.y??containerY+extra.noteY*cameraScale;
           if(!Number.isFinite(extraX)||!Number.isFinite(extraY))continue;
@@ -449,7 +511,7 @@
         if(t<hold.audio||t>hold.endAudio)continue;
         const holdGain=root.ScoreMelodyHighlight?.gain?.(hold,follower.effects?.melodyHighlight)??1;
         if(holdGain<=0)continue;
-        const holdPoint=gpuFx?gpuScorePoint(hold.headEl||hold.el,this.viewport):null;
+        const holdPoint=gpuFx?gpuScorePoint(hold.headEl||hold.el,this.viewport,pointCache):null;
         let x=holdPoint?.x??containerX+hold.noteX*cameraScale,
           y=holdPoint?.y??containerY+hold.noteY*cameraScale;
         if(!Number.isFinite(x)||!Number.isFinite(y)||x<-60||x>w+60||y<-60||y>h+60)continue;
@@ -571,6 +633,6 @@
       }
     }
   }
-  root.ScoreStudio={presets,FONT_STACKS,auroraPresets,auroraColor,normalizedVelocity,minimalActiveColor,minimalPalette,recommendMinimalPalette,minimalNoteAccent,noteLightColor,randomLightColors,randomNoteColor,pitchLightProfile,normalize,frame,mix,random,gpuScorePoint,selectHandTrails,LayerRenderer};
+  root.ScoreStudio={presets,FONT_STACKS,auroraPresets,auroraColor,normalizedVelocity,minimalActiveColor,minimalPalette,recommendMinimalPalette,minimalNoteAccent,noteLightColor,randomLightColors,randomNoteColor,pitchLightProfile,normalize,frame,mix,random,createPointFrameCache,gpuScorePoint,selectHandTrails,LayerRenderer};
 })(typeof window!=='undefined'?window:globalThis);
 if(typeof module!=='undefined')module.exports=globalThis.ScoreStudio;

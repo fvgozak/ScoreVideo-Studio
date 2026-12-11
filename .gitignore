@@ -54,6 +54,7 @@ static/*.bak*
 !/tests/validate_batch_download_v207173.py
 !/tests/validate_instant_adaptive_v207174.py
 !/tests/validate_queue_controls_v207175.py
+!/tests/validate_mp4_worker_browser.py
 !/tests/validate_comprehensive_diagnostic_v207171.py
 /tests/test_engraving_presets_installer_v15.py
 /tests/test_*_installer_*.py

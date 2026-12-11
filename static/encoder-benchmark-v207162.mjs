@@ -93,7 +93,7 @@ async function muxTest(c,o,src,signal,progress,report){
    const config=await bounded(findDirectEncoderConfig({width:o.width,height:o.height,fps:o.fps,bitrate:String(o.bitrate/1e6),acceleration:c.preference,onProbe:p=>(report.directProbes??=[]).push(p)}),signal);
    report.selectedConfig=config;direct=new DirectVideoEncoderSource({canvas:src.canvas,fps:o.fps,config,diagnostics:d});source=direct;output.addVideoTrack(direct.packetSource,{frameRate:o.fps});
   }else{
-   source=new CanvasSource(src.canvas,{codec:'avc',quality:new Quality({bitrate:o.bitrate}),hardwareAcceleration:c.preference,onEncodedSample:s=>d.videoSample(s),onEncodedPacket:p=>d.videoPacket(p)});
+   source=new CanvasSource(src.canvas,{codec:'avc',quality:new Quality({bitrate:o.bitrate}),hardwareAcceleration:c.preference,onEncoderConfig:cfg=>{report.actualEncoderConfig={...cfg};},onEncodedSample:s=>d.videoSample(s),onEncodedPacket:p=>d.videoPacket(p)});
    output.addVideoTrack(source,{frameRate:o.fps});
   }
   queue=new VideoEncodeQueue(source,{maxInFlight:2,onSubmit:(_,ms)=>d.canvasSubmit(ms)});

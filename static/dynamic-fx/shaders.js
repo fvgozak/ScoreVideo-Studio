@@ -151,6 +151,7 @@ void main(){
    for(int k=-2;k<=2;k++){
      int idx=clamp(vKey+k,0,87);
      vec4 light=uKeyLight[idx];
+     if(light.a<=0.)continue;
      float dx=vP.x-uKeyX[idx];
      float spot=gauss(dx,vRole==0?.23:.18)*gauss(vP.y+.84,.62);
      float amp=min(light.a,3.4)*spot;

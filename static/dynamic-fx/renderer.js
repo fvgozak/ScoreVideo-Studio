@@ -60,9 +60,25 @@ function disposeTarget(gl,t){if(!t)return;gl.deleteFramebuffer(t.fbo);gl.deleteT
   if(t.msaaDepth)gl.deleteRenderbuffer(t.msaaDepth);
 }
 function bindTexture(gl,location,tex,slot=0){gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(location,slot)}
-function addNote(out,x,lo,hi,width,c){
-  const x0=x-width/2,x1=x+width/2,z=NOTE_BAR_Z;
-  for(const [px,py,u,v] of [[x0,lo,0,0],[x1,lo,1,0],[x1,hi,1,1],[x0,lo,0,0],[x1,hi,1,1],[x0,hi,0,1]])out.push(px,py,z,...c,u,v);
+function addNote(buf,offset,x,lo,hi,width,c){
+  const x0=x-width/2,x1=x+width/2,z=NOTE_BAR_Z,r=c[0],g=c[1],b=c[2];
+  buf[offset]=x0;buf[offset+1]=lo;buf[offset+2]=z;buf[offset+3]=r;buf[offset+4]=g;buf[offset+5]=b;buf[offset+6]=0;buf[offset+7]=0;
+  buf[offset+8]=x1;buf[offset+9]=lo;buf[offset+10]=z;buf[offset+11]=r;buf[offset+12]=g;buf[offset+13]=b;buf[offset+14]=1;buf[offset+15]=0;
+  buf[offset+16]=x1;buf[offset+17]=hi;buf[offset+18]=z;buf[offset+19]=r;buf[offset+20]=g;buf[offset+21]=b;buf[offset+22]=1;buf[offset+23]=1;
+  buf[offset+24]=x0;buf[offset+25]=lo;buf[offset+26]=z;buf[offset+27]=r;buf[offset+28]=g;buf[offset+29]=b;buf[offset+30]=0;buf[offset+31]=0;
+  buf[offset+32]=x1;buf[offset+33]=hi;buf[offset+34]=z;buf[offset+35]=r;buf[offset+36]=g;buf[offset+37]=b;buf[offset+38]=1;buf[offset+39]=1;
+  buf[offset+40]=x0;buf[offset+41]=hi;buf[offset+42]=z;buf[offset+43]=r;buf[offset+44]=g;buf[offset+45]=b;buf[offset+46]=0;buf[offset+47]=1;
+  return offset+48;
+}
+function ensureFloatCapacity(buf,needed){
+  if(buf.length>=needed)return buf;
+  let size=Math.max(256,buf.length);while(size<needed)size*=2;
+  const next=new Float32Array(size);next.set(buf);return next;
+}
+function lowerBoundNotes(notes,time){
+  let lo=0,hi=notes.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(notes[mid].start<time)lo=mid+1;else hi=mid;}
+  return lo;
 }
 function addLine(){const y=HIT_Y,z=.44;const width=KEYBOARD.totalWidth/2+.12;const out=[];
   for(const [x,dy,u,v] of [[-width,-.09,0,0],[width,-.09,1,0],[width,.09,1,1],[-width,-.09,0,0],[width,.09,1,1],[-width,.09,0,1]])out.push(x,y+dy,z,u,v);
@@ -109,6 +125,11 @@ export class DynamicFXRenderer{
   this.line=meshBuffer(gl,addLine(),5,[[0,3,0],[1,2,3]]);
   this.keyX=new Float32Array(KEYBOARD.keys.map(k=>k.x));
   this.keyPress=new Float32Array(88);
+  this._zeroKeyLights=new Float32Array(88*4);
+  this._emptyPulses={count:0,values:new Float32Array(16)};
+  this._noteBuf=new Float32Array(48*64);
+  this._spriteBuf=new Float32Array(10*256);
+  this._noteIndex=null;
   this.cameraFocusX=0;this.lookahead=new PortraitLookaheadController();this.lastFraming=null;this.lastCameraTime=0;this.screen=null;this.emission=null;this.a=null;this.b=null;this.c=null;this.d=null;this.frameCount=0;this.gl.enable(gl.BLEND);
  }
  resize(){const gl=this.gl,canvas=this.canvas;
@@ -143,7 +164,7 @@ export class DynamicFXRenderer{
   const low=settings.colorMode==='custom'?custom:(colors[0]||[.3,.7,.9]);
   const high=settings.colorMode==='custom'?custom:(colors.at(-1)||low);
   const pulses=[3,7,8].includes(settings.styleId)
-    ?boundaryPulses(keyLights,this.keyX,camera):{count:0,values:new Float32Array(16)};
+    ?boundaryPulses(keyLights,this.keyX,camera):this._emptyPulses;
   gl.useProgram(this.programs.boundary);
   gl.uniform1f(loc.uCenterY,g.y);gl.uniform1f(loc.uHalfHeight,g.halfHeight);
   gl.uniform2f(loc.uResolution,w,h);gl.uniform2f(loc.uKeyboardRange,g.left,g.right);
@@ -219,7 +240,7 @@ export class DynamicFXRenderer{
     this.keyPress[i]+=(target-this.keyPress[i])*(1-Math.exp(-pressStep/tau));
   }
   gl.useProgram(p.geometry);gl.uniformMatrix4fv(this.uniforms1665.geometry['uVP'],false,VP);
-  gl.uniform4fv(this.uniforms1665.geometry['uKeyLight[0]'],this.settings.showGlow?keyLights:new Float32Array(88*4));
+  gl.uniform4fv(this.uniforms1665.geometry['uKeyLight[0]'],this.settings.showGlow?keyLights:this._zeroKeyLights);
   gl.uniform1fv(this.uniforms1665.geometry['uKeyPress[0]'],this.keyPress);
   gl.uniform1fv(this.uniforms1665.geometry['uKeyX[0]'],this.keyX);
   gl.uniform1f(this.uniforms1665.geometry['uGlowGain'],this.settings.masterGlow);
@@ -237,7 +258,7 @@ export class DynamicFXRenderer{
   // produce the same shapes. Rise starts at note-on and leaves a moving tail
   // after note-off; no per-frame animation state is accumulated.
   const noteMode=normalizeNoteBarMode(this.settings.noteBarMode);
-  const noteBarData=[];
+  let noteLen=0;
   if(this.settings.showNotes&&noteMode!=='off'){
    const fallSeconds=Math.max(.1,Number(this.settings.noteFallSeconds)||2.8);
    const {speed,roof}=noteFallLane(camera,fallSeconds,portrait,HIT_Y);
@@ -246,8 +267,22 @@ export class DynamicFXRenderer{
    const riseTravel=(riseLane.roof-HIT_Y)/riseSpeed;
    const drawFall=noteMode==='fall'||noteMode==='both';
    const drawRise=noteMode==='rise'||noteMode==='both';
-   const tm=engine.time;
-   for(const n of engine.notes){
+   const tm=engine.time,notes=engine.notes;
+   let idx=this._noteIndex;
+   if(!idx||idx.notes!==notes||idx.length!==notes.length){
+    let maxDur=0,sorted=true,prev=-Infinity;
+    for(let i=0;i<notes.length;i++){
+     const n=notes[i];if(n.start<prev)sorted=false;prev=n.start;
+     const d=n.end-n.start;if(d>maxDur)maxDur=d;
+    }
+    idx=this._noteIndex={notes,length:notes.length,maxDur,sorted};
+   }
+   const minStart=tm-idx.maxDur-(drawRise?Math.max(.05,riseTravel):.05);
+   const maxStart=drawFall?tm+fallSeconds+.1:tm;
+   const i0=idx.sorted?lowerBoundNotes(notes,minStart):0;
+   for(let i=i0;i<notes.length;i++){
+    const n=notes[i];
+    if(idx.sorted&&n.start>maxStart)break;
     const fallVisible=drawFall&&n.start<=tm+fallSeconds+.1&&n.end>=tm-.05;
     const riseVisible=drawRise&&n.start<=tm&&n.end+riseTravel>=tm;
     if(!fallVisible&&!riseVisible)continue;
@@ -256,7 +291,7 @@ export class DynamicFXRenderer{
     if(fallVisible){
      const lo=Math.max(HIT_Y+.04,HIT_Y+(n.start-tm)*speed);
      const hi=Math.min(roof,HIT_Y+(n.end-tm)*speed);
-     if(hi>lo+.018)addNote(noteBarData,k.x,lo,hi,k.width*(k.black?.83:.82),color);
+     if(hi>lo+.018){this._noteBuf=ensureFloatCapacity(this._noteBuf,noteLen+48);noteLen=addNote(this._noteBuf,noteLen,k.x,lo,hi,k.width*(k.black?.83:.82),color);}
     }
     if(riseVisible){
      const shape=risingNoteRect(n,tm,{hitY:HIT_Y,roof:riseLane.roof,speed:riseSpeed});
@@ -264,13 +299,14 @@ export class DynamicFXRenderer{
        // A narrower core helps visually distinguish simultaneously falling
        // and rising bars without painting a bright rectangular glow.
        const factor=noteMode==='both'?.58:.82;
-       addNote(noteBarData,k.x,shape.lo,shape.hi,k.width*factor,color);
+       this._noteBuf=ensureFloatCapacity(this._noteBuf,noteLen+48);
+       noteLen=addNote(this._noteBuf,noteLen,k.x,shape.lo,shape.hi,k.width*factor,color);
      }
     }
    }
   }
   // Clear stale geometry when switching to Off or switching projects.
-  updateBuffer(gl,this.notes,new Float32Array(noteBarData));
+  updateBuffer(gl,this.notes,this._noteBuf.subarray(0,noteLen));
   if(this.notes.count){
    gl.useProgram(p.notes);gl.uniformMatrix4fv(this.uniforms1665.notes['uVP'],false,VP);
    gl.uniform1f(this.uniforms1665.notes['uEmissionMode'],0);
@@ -285,24 +321,29 @@ export class DynamicFXRenderer{
    gl.bindVertexArray(this.line.vao);gl.drawArrays(gl.TRIANGLES,0,this.line.count);
   }
   this.drawBoundary(camera,keyLights,w,h,engine.time,false);
-  const effects=[];
-  if(this.settings.showParticles){effects.push(...field.vertexData())}
+  let spriteLen=0;
+  if(this.settings.showParticles){
+   const vd=field.vertexData();
+   if(vd.length){this._spriteBuf=ensureFloatCapacity(this._spriteBuf,vd.length);this._spriteBuf.set(vd,0);spriteLen=vd.length;}
+  }
   if(this.settings.showGlow){
-   const lights=keyLights;
+   const lights=keyLights,glowSize=this.settings.glowSize??1;
+   this._spriteBuf=ensureFloatCapacity(this._spriteBuf,spriteLen+88*30);
+   const sb=this._spriteBuf;
    for(let i=0;i<88;i++){
-    const amount=lights[i*4+3],k=KEYBOARD.keys[i];if(amount<.015)continue;
-    const energy=Math.min(1,amount/2.8);
+    const base=i*4,amount=lights[base+3],k=KEYBOARD.keys[i];if(amount<.015)continue;
+    const energy=Math.min(1,amount/2.8),r=lights[base],g=lights[base+1],b=lights[base+2];
     // Two controlled scales: tight impact halo + broad low-alpha haze.
     // The old 130-170px sprite and unbounded alpha caused white clipping.
-    const glowSize=this.settings.glowSize??1;
-    effects.push(k.x,HIT_Y+.02,.61,lights[i*4],lights[i*4+1],lights[i*4+2],.30+.60*energy,(44+23*energy)*glowSize,3,0);
-    effects.push(k.x,HIT_Y+.025,.57,lights[i*4],lights[i*4+1],lights[i*4+2],.10+.14*energy,(98+28*energy)*glowSize,2,0);
+    sb[spriteLen]=k.x;sb[spriteLen+1]=HIT_Y+.02;sb[spriteLen+2]=.61;sb[spriteLen+3]=r;sb[spriteLen+4]=g;sb[spriteLen+5]=b;sb[spriteLen+6]=.30+.60*energy;sb[spriteLen+7]=(44+23*energy)*glowSize;sb[spriteLen+8]=3;sb[spriteLen+9]=0;spriteLen+=10;
+    sb[spriteLen]=k.x;sb[spriteLen+1]=HIT_Y+.025;sb[spriteLen+2]=.57;sb[spriteLen+3]=r;sb[spriteLen+4]=g;sb[spriteLen+5]=b;sb[spriteLen+6]=.10+.14*energy;sb[spriteLen+7]=(98+28*energy)*glowSize;sb[spriteLen+8]=2;sb[spriteLen+9]=0;spriteLen+=10;
     const press=this.keyPress[i];
-    if(press>.015)effects.push(k.x,k.black?HIT_Y-.65:FRONT_Y+.24,k.black?.29:.17,
-      lights[i*4],lights[i*4+1],lights[i*4+2],.18+.55*press,24+12*press,3,0);
+    if(press>.015){
+     sb[spriteLen]=k.x;sb[spriteLen+1]=k.black?HIT_Y-.65:FRONT_Y+.24;sb[spriteLen+2]=k.black?.29:.17;sb[spriteLen+3]=r;sb[spriteLen+4]=g;sb[spriteLen+5]=b;sb[spriteLen+6]=.18+.55*press;sb[spriteLen+7]=24+12*press;sb[spriteLen+8]=3;sb[spriteLen+9]=0;spriteLen+=10;
+    }
    }
   }
-  updateBuffer(gl,this.sprites,new Float32Array(effects));
+  updateBuffer(gl,this.sprites,this._spriteBuf.subarray(0,spriteLen));
   gl.useProgram(p.sprites);gl.uniformMatrix4fv(this.uniforms1665.sprites['uVP'],false,VP);
   gl.uniform1f(this.uniforms1665.sprites['uPixelScale'],h/800);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);

@@ -367,7 +367,7 @@
      this.canvasMirrors=new WeakMap();
      this.tileCache=new Map();this.tileBytes=0;this.smallSvgBytes=0;this.maxTileBytes=MAX_TILE_BYTES;
      this.svgIds=new WeakMap();this.nextSvgId=0;this.frameNumber=0;
-     this.sliceTemplates=new Map();this.sliceOwner=null;this.sliceSettings=null;this.sliceSignature='';
+     this.sliceTemplates=new Map();this.legacyTemplates=new Map();this.sliceOwner=null;this.sliceSettings=null;this.sliceSignature='';
      this.sliceStats={templates:0,sliced:0,legacy:0,retries:0,groupsKept:0,groupsTotal:0,xmlChars:0,templateBuildMs:0,serializeMs:0,imageDecodeMs:0};
      this.retiredImages=[];this.smallSvgEntries=new Set();
      this.prefetchEnabled=false;this.prefetchPool=new Map();this.prefetchBytes=0;this.prefetchCandidates=[];
@@ -487,6 +487,31 @@
        }
      }
    }
+   async prefetchVisibleDefault(tiles,svg,stage,r,sx,sy,isDrawMask,metrics,camera=false){
+     if(!this.parallelDecodeDefault||this.svg165||this.prefetchEnabled||!tiles.length||this.isClosed)return;
+     if(!isDrawMask&&stage.settings.effects.drawScore&&!stage.follower?.scoreEditorDrawingPreview)return;
+     const signature=this.svgSignature(svg,stage),id=this.svgIdentity(svg),tasks=[],seen=new Set();
+     const variants=isDrawMask?['staff','full']:['live'];
+     const fullPxWidth=r.width*sx,fullPxHeight=r.height*sy;
+     for(const tile of tiles){
+       const logicalKey=camera?tile.key:`${tile.ix}:${tile.iy}:${tile.width.toFixed(2)}:${tile.height.toFixed(2)}:${fullPxWidth.toFixed(2)}:${fullPxHeight.toFixed(2)}`;
+       const crop=camera?tile.crop:{full:r,visible:tile.visible,width:Math.ceil(tile.width),height:Math.ceil(tile.height)};
+       if(!(crop.width>0&&crop.height>0)||crop.width*crop.height*4>8*1048576)continue;
+       for(const variant of variants){
+         const key=`${id}:${variant}:${logicalKey}`,cached=this.tileCache.get(key);
+         if(seen.has(key))continue;seen.add(key);
+         if(cached?.signature===signature&&cached.revision===0)continue;
+         tasks.push({crop,logicalKey,variant});
+       }
+     }
+     for(let i=0;i+1<tasks.length;i+=2){
+       const pair=tasks.slice(i,i+2),before=performance.now(),misses=this.cacheMisses;
+       const results=await Promise.allSettled(pair.map(t=>Promise.resolve().then(()=>this.getSvg(svg,stage,this.css,t.crop,t.logicalKey,t.variant))));
+       const decoded=Math.max(0,this.cacheMisses-misses);
+       metrics.svgDecodes+=decoded;metrics.svgDecodeMs+=performance.now()-before;
+       const failed=results.find(x=>x.status==='rejected');if(failed)throw failed.reason;
+     }
+   }
    setPipelineDiagnostic163(direct=false){
      this.pipeline163={direct:!!direct,calls:0,bytes:0,mirrorMs:0,directCalls:0,renderMs:0};
    }
@@ -498,7 +523,7 @@
      if(!entry||entry.canvas.width!==source.width||entry.canvas.height!==source.height){
        const canvas=document.createElement('canvas');
        canvas.width=source.width;canvas.height=source.height;
-       entry={canvas,context:canvas.getContext('2d',{alpha:true,desynchronized:true})};
+       entry={canvas,context:canvas.getContext('2d',{alpha:true})};
        this.ownedSources.add(canvas);
        this.canvasMirrors.set(source,entry);
      }
@@ -677,12 +702,12 @@
      }else{
      const t0=performance.now();
      const box=crop?cropGeometry(svg,crop):null;
+     if(this.sliceOwner!==svg||this.sliceSettings!==stage.settings||this.sliceSignature!==signature){
+       this.sliceTemplates.clear();this.legacyTemplates?.clear();this.sliceOwner=svg;this.sliceSettings=stage.settings;this.sliceSignature=signature;
+     }
      // Only one SVG's templates are retained, max three variants. Cache keys
      // use the raster signature and settings identity. Animated reveal is excluded.
      if(crop&&root.__scoreMotionDisableSvgSlice!==true){
-       if(this.sliceOwner!==svg||this.sliceSettings!==stage.settings||this.sliceSignature!==signature){
-         this.sliceTemplates.clear();this.sliceOwner=svg;this.sliceSettings=stage.settings;this.sliceSignature=signature;
-       }
        if(!this.sliceTemplates.has(rasterVariant)){
          let template=null;const started=performance.now();
          try{template=buildSliceTemplate(svg,stage,css,rasterVariant,this.spatial172);}catch(_){if(this.spatial172)try{template=buildSliceTemplate(svg,stage,css,rasterVariant);}catch(_){/* legacy fallback */}}
@@ -704,7 +729,25 @@
        const template=this.sliceTemplates.get(rasterVariant);
        if(template)try{sliced=sliceXml(template,crop,box);xml=sliced.xml;}catch(error){if(this.spatial172&&template.spatialIndex)throw Error('Spatial SVG query failed: '+String(error?.message||error));this.sliceTemplates.set(rasterVariant,null);}
      }
-     const legacy=()=>{const copy=sanitizedSvg(svg,stage,css,rasterVariant);if(crop)applySvgCrop(copy,crop,box);return new XMLSerializer().serializeToString(copy);};
+     const legacy=()=>{
+       if(!crop||typeof document?.createComment!=='function'){const copy=sanitizedSvg(svg,stage,css,rasterVariant);if(crop)applySvgCrop(copy,crop,box);return new XMLSerializer().serializeToString(copy);}
+       const cache=this.legacyTemplates||(this.legacyTemplates=new Map());
+       const legacyKey=`${rasterVariant}:${revision}`;
+       let tpl=cache.get(legacyKey);
+       if(!tpl){
+         const copy=sanitizedSvg(svg,stage,css,rasterVariant),serializer=new XMLSerializer();
+         const shell=copy.cloneNode(false);shell.appendChild(document.createComment('SM_LEGACY_BODY'));
+         const body=[...copy.childNodes].map(node=>serializer.serializeToString(node)).join('');
+         tpl={shell,body};
+         if(cache.size>=6)cache.delete(cache.keys().next().value);
+         cache.set(legacyKey,tpl);
+       }
+       applySvgCrop(tpl.shell,crop,box);
+       const raw=new XMLSerializer().serializeToString(tpl.shell),marker='<!--SM_LEGACY_BODY-->';
+       const split=raw.indexOf(marker);
+       if(split>=0)return raw.slice(0,split)+tpl.body+raw.slice(split+marker.length);
+       const copy=sanitizedSvg(svg,stage,css,rasterVariant);applySvgCrop(copy,crop,box);return new XMLSerializer().serializeToString(copy);
+     };
      if(xml===null)xml=legacy();
      stats.serializeMs+=performance.now()-t0;
      const decodeStarted=performance.now();
@@ -926,6 +969,8 @@
      const blur=Math.max(0,Math.min(64,Math.round(blurPx)));
      const r=Math.max(0,Math.round(radiusPx));
      const key=[color,w,h,blur,r].join('|');
+     const cached=this.cursorCache.get(key);
+     if(cached){cached.usedFrame=this.frameNumber;return cached;}
 
      const pad=blur?Math.ceil(blur*2+2):1;
      const shadow=blur?`<rect x="${pad}" y="${pad}" width="${w}" height="${h}" rx="${r}" fill="${esc(color)}" filter="url(#cursor-soft)"/>`:'';
@@ -936,6 +981,8 @@
    async getTitle(text,style,width,height){
      const key=[text,style.color,style.fontSize,style.fontFamily,style.fontWeight,
        style.letterSpacing,style.textShadow,Math.ceil(width),Math.ceil(height)].join('|');
+     const cached=this.titleCache.get(key);
+     if(cached){cached.usedFrame=this.frameNumber;return cached;}
 
      const w=Math.max(1,Math.ceil(width)),h=Math.max(1,Math.ceil(height));
      const fontSize=Math.max(1,parseFloat(style.fontSize)||18);
@@ -977,8 +1024,9 @@
      await this.placeAtmosphere(stage,time,w,h);
      metrics.backgroundMs=performance.now()-t0;
      const pianoStart=performance.now();
-     const visibleCanvas=kind=>[...stage.viewport.querySelectorAll('canvas')].filter(canvas=>
-       canvas.width&&canvas.height&&getComputedStyle(canvas).display!=='none'&&getComputedStyle(canvas).visibility!=='hidden'&&kind(canvas));
+     const allVisibleCanvases=[...stage.viewport.querySelectorAll('canvas')].filter(canvas=>
+       canvas.width&&canvas.height&&getComputedStyle(canvas).display!=='none'&&getComputedStyle(canvas).visibility!=='hidden');
+     const visibleCanvas=kind=>allVisibleCanvases.filter(kind);
      const addCanvas=(canvas,group=this.root)=>this.place(canvas,this.rectOf(canvas,base,sx,sy),group);
      const piano=visibleCanvas(c=>/piano-fall-canvas|piano-three-canvas|piano-dynamic-canvas|score-pixi-piano/.test(c.className));
      piano.sort((a,b)=>(parseInt(getComputedStyle(a).zIndex)||0)-(parseInt(getComputedStyle(b).zIndex)||0));
@@ -1053,19 +1101,24 @@
          const follower=stage.follower;
          const zoomMode=(['continuous-points','points'].includes(follower?.cameraMode)&&follower?.cameraPoints?.length>0)
            ||(follower?.cameraMode==='dynamic'&&follower?.cameraAccents?.length>0);
+         const stageScaleX=stage.viewport.clientWidth>0?w/stage.viewport.clientWidth:sx;
+         const stageScaleY=stage.viewport.clientHeight>0?h/stage.viewport.clientHeight:sy;
          // Only OSMD score SVGs inside the transformed container use this grid.
-         // Other SVG overlays and unzoomed modes retain the original path.
-         const stable=zoomMode&&follower.container?.contains(svg)?cameraTiles(svg,r,visible,sx,sy,maxTexture):null;
+         // svg.clientWidth/Height are pre-transform stage CSS pixels, so convert
+         // with stageScaleX/Y (output/stage) instead of sx/sy (which includes
+         // preview/batch iframe CSS downscaling).
+         const stable=zoomMode&&follower.container?.contains(svg)?cameraTiles(svg,r,visible,stageScaleX,stageScaleY,maxTexture):null;
          if(stable){
-           if(stable.length)this.trackSvgGrid1666(svg,'camera',stable[0].key.split(':').slice(0,6).join(':'),r,sx,sy);
+           if(stable.length)this.trackSvgGrid1666(svg,'camera',stable[0].key.split(':').slice(0,6).join(':'),r,stageScaleX,stageScaleY);
            if(this.prefetchEnabled&&!settings.effects.drawScore&&stable.length&&this.frameNumber%8===1){
              // One adjacent canonical column, not an extra stage.seek or render.
              const edge=Math.max(...stable.map(t=>t.rect.left+t.rect.width));
-             const next=cameraTiles(svg,r,{left:edge+.001,right:edge+.002,top:visible.top,bottom:visible.bottom},sx,sy,maxTexture)||[];
+             const next=cameraTiles(svg,r,{left:edge+.001,right:edge+.002,top:visible.top,bottom:visible.bottom},stageScaleX,stageScaleY,maxTexture)||[];
              this.prefetchCandidates.push(...next.slice(0,8).map(tile=>({svg,tile})));
            }
            metrics.visibleTiles+=stable.length;
            if(this.svg165)await this.prefetchVisible165(stable,svg,stage,r,sx,sy,isDrawMask,metrics,true);
+           else if(this.parallelDecodeDefault)await this.prefetchVisibleDefault(stable,svg,stage,r,sx,sy,isDrawMask,metrics,true);
            for(const tile of stable){const d=tile.rect;
              await raster(tile.crop,tile.key,{x:(d.left-base.left)*sx,y:(d.top-base.top)*sy,width:d.width*sx,height:d.height*sy});
            }
@@ -1074,6 +1127,7 @@
            const tiles=tileRange(r,visible,sx,sy,Math.min(TILE_PX,maxTexture));
            metrics.visibleTiles+=tiles.length;
            if(this.svg165)await this.prefetchVisible165(tiles,svg,stage,r,sx,sy,isDrawMask,metrics);
+           else if(this.parallelDecodeDefault)await this.prefetchVisibleDefault(tiles,svg,stage,r,sx,sy,isDrawMask,metrics);
            for(const tile of tiles){
              const crop={full:r,visible:tile.visible,width:Math.ceil(tile.width),height:Math.ceil(tile.height)};
              const box={x:(tile.visible.left-base.left)*sx,y:(tile.visible.top-base.top)*sy,
@@ -1121,16 +1175,23 @@
          const minimal=settings.effects.minimalMode&&head.classList.contains('score-minimal-active');
          const moving=item.motionEl?.classList?.contains('score-note-moving');
          if(!glowing&&!minimal&&!moving)continue;
-         const style=getComputedStyle(head);
-         const color=minimal?(style.getPropertyValue('--score-minimal-color').trim()||stage.follower.colors().accent):
-           glowing?(style.getPropertyValue('--score-note-active').trim()||stage.follower.colors().glow):
-             stage.follower.colors().ink;
+         let style=null;
+         let color=minimal?item.minimalColor:glowing?item.color:stage.follower.colors().ink;
+         let blurPx=glowing?item.blurPx:0;
+         if(!color||(glowing&&!Number.isFinite(blurPx))){
+           style=getComputedStyle(head);
+           if(!color)color=minimal?(style.getPropertyValue('--score-minimal-color').trim()||stage.follower.colors().accent):
+             glowing?(style.getPropertyValue('--score-note-active').trim()||stage.follower.colors().glow):
+               stage.follower.colors().ink;
+           if(glowing&&!Number.isFinite(blurPx))blurPx=parseFloat(style.getPropertyValue('--score-glow-blur'))||3;
+         }
          const rect=this.rectOf(head,base,sx,sy);
-         const blur=glowing?(parseFloat(style.getPropertyValue('--score-glow-blur'))||3)*w/Math.max(1,stage.viewport.clientWidth):0;
+         const blur=glowing?blurPx*w/Math.max(1,stage.viewport.clientWidth):0;
          // Avoid building raster variants for notes outside the clipped region.
          const pad=Math.ceil(quantizeBlur(blur)*3+2);
          if(rect.x+rect.width+pad<region.x||rect.x-pad>region.x+region.width||rect.y+rect.height+pad<region.y||rect.y-pad>region.y+region.height)continue;
-         const headTile=await this.getHead(head,color,blur,rect,sx,sy,[settings.scene.notationStyle,glowing,minimal,moving&&!glowing&&!minimal].join('|'),style);
+         const headStyle=style||(!head.style?.opacity&&!head.getAttribute?.('opacity')?{opacity:1}:null);
+         const headTile=await this.getHead(head,color,blur,rect,sx,sy,[settings.scene.notationStyle,glowing,minimal,moving&&!glowing&&!minimal].join('|'),headStyle);
          if(headTile)this.placeHead(headTile,rect,this.scoreGroup);
        }
        // The cursor is in #osmdContainer (score-scroll z=1), so its CSS
@@ -1283,7 +1344,7 @@
          }
        }
        this.ownedSources.clear();
-       this.sliceTemplates.clear();this.sliceOwner=null;this.sliceSettings=null;
+       this.sliceTemplates.clear();this.legacyTemplates?.clear();this.sliceOwner=null;this.sliceSettings=null;
        this.titleCache.clear();this.cursorCache.clear();this.effectCache.clear();this.effectBytes=0;this.atmosphereTiles=null;
        this.headCache=new WeakMap();this.svgCache=new WeakMap();this.canvasMirrors=new WeakMap();
        this.photo=null;this.photoKey='';this.placed.length=0;

@@ -28,7 +28,12 @@ export function buildNoteRects(song){
 }
 export class MidiFXEngine{
   constructor(song,settings={...DEFAULTS}){
-    this.settings=settings;this.load(song);this.onNote=()=>{};this.onRelease=()=>{};
+    this.settings=settings;
+    this._keyLightsBuf=new Float32Array(88*4);
+    this._keyIntensityBuf=new Float32Array(88);
+    this._keyWeightsBuf=new Float32Array(88);
+    this._keyPressBuf=new Float32Array(88);
+    this.load(song);this.onNote=()=>{};this.onRelease=()=>{};
   }
   load(song){this.song=song;this.notes=buildNoteRects(song);this.noteOnTimes=createNoteOnIndex(song);this.seek(0);}
   seek(time){
@@ -74,7 +79,12 @@ export class MidiFXEngine{
     this.time=target;
     this.flowLevel=smoothFlow(this.flowLevel,this.targetFlow(),elapsed,
       this.settings.densityAttack,this.settings.densityRelease);
-    this.voices=this.voices.filter(v=>v.state!=='released'||target-(v.releasedAt??target)<8);
+    let write=0;
+    for(let i=0;i<this.voices.length;i++){
+      const v=this.voices[i];
+      if(v.state!=='released'||target-(v.releasedAt??target)<8)this.voices[write++]=v;
+    }
+    this.voices.length=write;
   }
   inject(midi,velocity=96,duration=.5){
     const time=this.time,channel=15;
@@ -83,38 +93,45 @@ export class MidiFXEngine{
   }
   updateLive(){for(const v of this.voices){if(v.state==='held'&&v.liveOffTime!==undefined&&this.time>=v.liveOffTime)this.releaseVoice(v,v.liveOffTime)}}
   keyLights(){
-    const out=new Float32Array(88*4),intensity=new Float32Array(88);
+    const out=this._keyLightsBuf||(this._keyLightsBuf=new Float32Array(88*4));
+    const intensity=this._keyIntensityBuf||(this._keyIntensityBuf=new Float32Array(88));
+    out.fill(0);intensity.fill(0);
     // Different instruments can sound the same physical key. In linked mode
     // blend their active colors by energy; keep the strongest key intensity.
     const linked=this.settings.staffKeyboardEnabled===true;
-    const weights=linked?new Float32Array(88):null;
+    const weights=linked?(this._keyWeightsBuf||(this._keyWeightsBuf=new Float32Array(88))):null;
+    if(weights)weights.fill(0);
     for(const v of this.voices){
       if(v.midi<21||v.midi>108)continue;
       const amp=voiceAmplitude(v,this.time,this.settings,this.pedalFor(v.channel));
       if(amp<.004)continue;
       const idx=v.midi-21,level=intensityFromVelocity(v.velocity,this.settings)*amp;
       const c=v.staffColor||colorFromVelocity(v.velocity,this.settings);
+      const base=idx*4;
       if(linked){
         weights[idx]+=level;
-        for(let i=0;i<3;i++)out[idx*4+i]+=c[i]*level;
-        intensity[idx]=Math.max(intensity[idx],level);
+        out[base]+=c[0]*level;out[base+1]+=c[1]*level;out[base+2]+=c[2]*level;
+        if(level>intensity[idx])intensity[idx]=level;
       }else if(level>=intensity[idx]){
         intensity[idx]=level;
-        out.set([c[0],c[1],c[2],level],idx*4);
+        out[base]=c[0];out[base+1]=c[1];out[base+2]=c[2];out[base+3]=level;
       }
     }
     if(linked)for(let i=0;i<88;i++)if(weights[i]>0){
-      for(let channel=0;channel<3;channel++)out[i*4+channel]/=weights[i];
-      out[i*4+3]=intensity[i];
+      const inv=1/weights[i],base=i*4;
+      out[base]*=inv;out[base+1]*=inv;out[base+2]*=inv;
+      out[base+3]=intensity[i];
     }
     return out;
   }
   keyPressTargets(){
-    const out=new Float32Array(88);
+    const out=this._keyPressBuf||(this._keyPressBuf=new Float32Array(88));
+    out.fill(0);
     for(const voice of this.voices){
       if(voice.state!=='held'||voice.midi<21||voice.midi>108)continue;
       const index=voice.midi-21;
-      out[index]=Math.max(out[index],.72+.28*Math.min(127,Math.max(1,voice.velocity))/127);
+      const value=.72+.28*Math.min(127,Math.max(1,voice.velocity))/127;
+      if(value>out[index])out[index]=value;
     }
     return out;
   }
@@ -129,17 +146,15 @@ function hash(n){let a=Math.sin(n*127.1+37.719)*43758.5453123;return a-Math.floo
 // ψ(x,y,t) = Σ aᵢ sin(kᵢx+ωᵢt) sin(lᵢy−νᵢt)
 // velocity = (∂ψ/∂y, −∂ψ/∂x); distinct from other project sources.
 export function curlField(x,y,t,amount){
-  const modes=[[.62,1.31,.55,.31,.47],[1.18,.74,.21,.45,.21],[2.22,1.85,.28,.73,.065]];
-  let vx=0,vy=0;
-  for(const [kx,ky,wx,wy,a] of modes){
-    const A=kx*x+wx*t,B=ky*y-wy*t;
-    vx+=a*ky*Math.sin(A)*Math.cos(B);
-    vy-=a*kx*Math.cos(A)*Math.sin(B);
-  }
+  const a0=.62*x+.55*t,b0=1.31*y-.31*t;
+  const a1=1.18*x+.21*t,b1=.74*y-.45*t;
+  const a2=2.22*x+.28*t,b2=1.85*y-.73*t;
+  const vx=.47*1.31*Math.sin(a0)*Math.cos(b0)+.21*.74*Math.sin(a1)*Math.cos(b1)+.065*1.85*Math.sin(a2)*Math.cos(b2);
+  const vy=-.47*.62*Math.cos(a0)*Math.sin(b0)-.21*1.18*Math.cos(a1)*Math.sin(b1)-.065*2.22*Math.cos(a2)*Math.sin(b2);
   return [vx*amount,vy*amount];
 }
 export class ParticleField{
-  constructor(engine,settings){this.engine=engine;this.settings=settings;this.particles=[];this.counter=0;this.accum=0;this.seed=1;}
+  constructor(engine,settings){this.engine=engine;this.settings=settings;this.particles=[];this.counter=0;this.accum=0;this.seed=1;this._vertexBuf=new Float32Array(0);}
   random(){this.seed=(1664525*this.seed+1013904223)>>>0;return this.seed/4294967296;}
   clear(){this.particles=[];this.accum=0;this.seed=1;}
   onNote(v){
@@ -184,32 +199,45 @@ export class ParticleField{
       const count=Math.min(30,Math.floor(v.phase));v.phase-=count;
       for(let i=0;i<count;i++)this.spawn(v);
     }
-    const output=[];
-    for(const p of this.particles){
+    const follow=1-Math.exp(-dt*3.5);
+    const timeBase=this.engine.time*.53;
+    let write=0;
+    for(let i=0;i<this.particles.length;i++){
+      const p=this.particles[i];
       p.age+=dt;
       if(p.age>=p.life)continue;
-      const [cx,cy]=curlField(p.x*1.1,p.y*1.1,p.seed*.01+this.engine.time*.53,flow);
-      const follow=1-Math.exp(-dt*3.5);
+      const x=p.x*1.1,y=p.y*1.1,t=p.seed*.01+timeBase;
+      const a0=.62*x+.55*t,b0=1.31*y-.31*t;
+      const a1=1.18*x+.21*t,b1=.74*y-.45*t;
+      const a2=2.22*x+.28*t,b2=1.85*y-.73*t;
+      const cx=(.47*1.31*Math.sin(a0)*Math.cos(b0)+.21*.74*Math.sin(a1)*Math.cos(b1)+.065*1.85*Math.sin(a2)*Math.cos(b2))*flow;
+      const cy=(-.47*.62*Math.cos(a0)*Math.sin(b0)-.21*1.18*Math.cos(a1)*Math.sin(b1)-.065*2.22*Math.cos(a2)*Math.sin(b2))*flow;
       p.vx+=(cx*.43-p.vx*.09)*follow;
       const attract=(p.origin-p.x)*.06;
-      p.vx+=(attract)*dt;
+      p.vx+=attract*dt;
       p.x+=p.vx*dt;
       p.y+=(p.vy+cy*.18)*dt;
       p.z+=Math.sin(p.seed+p.age*2)*dt*.008;
-      output.push(p);
+      this.particles[write++]=p;
     }
-    this.particles=output;
+    this.particles.length=write;
   }
   // Interleaved x,y,z,r,g,b,alpha,size,kind normalized lifetime/age
   vertexData(){
-    const a=new Float32Array(this.particles.length*10);
-    for(let i=0;i<this.particles.length;i++){
+    const count=this.particles.length,needed=count*10;
+    if(!this._vertexBuf||this._vertexBuf.length<needed)this._vertexBuf=new Float32Array(Math.max(needed,256*10));
+    const a=this._vertexBuf;
+    const audioGain=this.settings.audioReactive?1+.8*(this.audioRms||0):1;
+    for(let i=0;i<count;i++){
       const p=this.particles[i],n=p.age/p.life;
       const fade=Math.pow(1-n,1.4)*Math.min(1,p.age/.12);
-      const audioGain=this.settings.audioReactive?1+.8*(this.audioRms||0):1;
-      a.set([p.x,p.y,p.z,...p.color,Math.min(2,p.alpha*fade*p.weight*audioGain),p.size,p.kind,n],i*10);
+      const base=i*10,c=p.color;
+      a[base]=p.x;a[base+1]=p.y;a[base+2]=p.z;
+      a[base+3]=c[0];a[base+4]=c[1];a[base+5]=c[2];
+      a[base+6]=Math.min(2,p.alpha*fade*p.weight*audioGain);
+      a[base+7]=p.size;a[base+8]=p.kind;a[base+9]=n;
     }
-    return a;
+    return a.subarray(0,needed);
   }
 }
 export function keyboardLayout(){

@@ -7,6 +7,7 @@ import {findDirectEncoderConfig,DirectVideoEncoderSource} from './direct-video-e
 import {Mp4Diagnostics} from './mp4-diagnostics.js?v=packetbacklog1';
 import {sampleRgb17,validateMp417} from './adaptive-quality-v20717.js?v=1';
 import {selectTransfer174,createTransferGuard174,environmentKey174} from './instant-adaptive-v207174.mjs';
+import {canUseWorkerEncoder,WorkerMp4Bridge} from './mp4-worker-client.js?v=p3v2';
 
 const average=items=>items.reduce((sum,item)=>sum+item,0)/Math.max(1,items.length);
 function summary(items){const sorted=[...items].sort((a,b)=>a-b);return {totalMs:Math.round(items.reduce((sum,item)=>sum+item,0)),avgMs:+average(items).toFixed(3),p95Ms:+(sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)]||0).toFixed(3)};}
@@ -130,6 +131,25 @@ window.ScoreOfflinePrototype={
   }
   if(adaptive17?.cache&&!adaptive17.parallel)composer.maxTileBytes=Math.max(nativeCache17,adaptive17.cache*1048576);
   if(adaptive17?.spatial){if(typeof composer?.configureSpatial172!=='function'){composer?.close();throw Error('Spatial SVG unavailable');}composer.configureSpatial172(true);}
+  if(composer&&mode==='full'&&fullSong&&pipelineMode===null&&!svgProfile165&&adaptive17===null&&!svgPrefetch){
+    const mem=Number(navigator?.deviceMemory)||0;
+    if(mem>=8)composer.maxTileBytes=Math.max(composer.maxTileBytes||0,512*1048576);
+    else if(mem>=4)composer.maxTileBytes=Math.max(composer.maxTileBytes||0,256*1048576);
+    composer.parallelDecodeDefault=true;
+  }
+  // During GPUComposer export, notehead glow is composited via cached masks,
+  // not live DOM CSS drop-shadow filters. Suppress live filter repainting
+  // without touching stage.css (keeps knownCss172 exact).
+  let exportFilterStyle=null;
+  if(composer&&stage?.viewport?.classList){
+    if(document.head?.appendChild&&!document.getElementById?.('sm-export-gpu-perf')){
+      exportFilterStyle=document.createElement('style');
+      exportFilterStyle.id='sm-export-gpu-perf';
+      exportFilterStyle.textContent='.video-stage.score-export-gpu-active .score-glowing{filter:none!important}';
+      document.head.appendChild(exportFilterStyle);
+    }
+    stage.viewport.classList.add('score-export-gpu-active');
+  }
   const cacheBytes17=composer?.maxTileBytes??null,qualityRefs17=[];
   const svgSamples165=[];let svgSampleMs165=0;
   const gpuSyncTimes163=[],parity163=[];let gpuContexts163=0,parityMs163=0;
@@ -143,10 +163,14 @@ window.ScoreOfflinePrototype={
   const times={scene:[],compose:[],scoreOverlay:[],encode:[],encodeBackpressure:[],encoderPacketWait:[],background:[],piano:[],score:[],effects:[],svgDecode:[],pianoPaint:[],pianoCopy:[]};
   const sceneProfile={followerSeek:[],layerDraw:[],pianoDraw:[],scoreGpuDraw:[],bitMark:[],scoreEditorSeek:[],impactShakeClear:[],impactShakeApply:[]};
   const encoderProbes=[];
+  let actualEncoderConfig=null;
   const env=environment(stage,composer);
   const instantHint174=instant174?.hints?selectTransfer174(instant174.hints,env,{width,height,fps,fxRendererRequested:stage?.settings?.piano?.fxRenderer||'canvas',fxRendererPiano:stage?.piano?.dynamic&&!stage?.settings?.effects?.minimalMode?'dynamic-webgl2':stage?.piano?.gpu?'pixi':'canvas',fxRendererScore:stage?.scoreGpu?'pixi':'canvas',scoreGlow,projectEngine:videoEngine,qualitySetting:videoQuality,bitrateSetting:videoBitrate}):null;
-  const guard174=instantHint174&&composer?.setPipelineDiagnostic163&&document.visibilityState==='visible'?createTransferGuard174(composer,snapshot163,compare163):null;
+  const autoTransfer176=!instant174&&mode==='full'&&fullSong&&pipelineMode===null&&!adaptiveTransfer&&adaptive17===null&&audioMode==='source'&&storage==='opfs'&&window.__scoreMotionDisableAutoTransferGuard!==true;
+  const guard174=(instantHint174||autoTransfer176)&&typeof createTransferGuard174==='function'&&composer?.setPipelineDiagnostic163&&document.visibilityState==='visible'?createTransferGuard174(composer,snapshot163,compare163):null;
   if(guard174)composer.setPipelineDiagnostic163(false);
+  const yieldChannel=typeof MessageChannel==='function'?new MessageChannel():null;
+  const yieldTurn=yieldChannel?()=>new Promise(resolve=>{yieldChannel.port1.onmessage=()=>resolve();yieldChannel.port2.postMessage(null);}):()=>new Promise(resolve=>setTimeout(resolve,0));
   const pianoRenderer1665=stage?.piano?.dynamic?.renderer;
   const fastBefore1665=pianoRenderer1665?.fastPath1665?{...pianoRenderer1665.fastPath1665}:null;
   // Only the manual, isolated diagnostic modes use GPU timer queries. Never
@@ -180,7 +204,7 @@ window.ScoreOfflinePrototype={
     }finally{clearTimeout(timer);abortController.signal.removeEventListener('abort',onAbort);}
   }
   let svgSliceStats=null,svgDecodes=0,svgCacheHits=0,visibleSvgTiles=0,rasterCachePeakBytes=0,pianoLayerInfo=[],keyboardCamera=null,keyboardPixelProbe=null;
-  let output=null,source=null,directSource=null,videoQueue=null,completed=0,finalized=false,opfs=null,audioInfo=null,audioTrack=null,audioTask=null;
+  let output=null,source=null,directSource=null,videoQueue=null,workerBridge=null,workerFallbackReason=null,workerAudioPackets=0,completed=0,finalized=false,opfs=null,audioInfo=null,audioTrack=null,audioTask=null;
   let audioEncodeError=null,audioEncodeStats=null,audioEncodeMs=0,audioWaitMs=0;
   const generatedAudio=audioMode==='source'&&stage?.meta?.local_project===true&&stage?.meta?.generated_audio===true&&window.__scoreMotionParallelAudioEnabled!==false;
   window.__scoreMotionOfflineAudioProgress=null;
@@ -210,76 +234,127 @@ window.ScoreOfflinePrototype={
     if(frameCount<=0)throw Error('No frames to render.');
     if(startSeconds&&audioMode!=='none')throw Error('Visual excerpt cannot include untrimmed source audio.');
     if(mode!=='compose'){
-      let target;
-      if(storage==='opfs'){
-        if(!navigator.storage?.getDirectory)throw Error('OPFS is unavailable in this browser.');
-        const directory=await navigator.storage.getDirectory(),name=`scorevideo-offline-${crypto.randomUUID()}.part`;
-        const handle=await directory.getFileHandle(name,{create:true});
-        opfs={directory,name,handle};
-        // Diagnostic A/B knob only: keep the historical 4 MiB default.
-        const requestedMiB=Number(window.__scoreMotionOpfsChunkMiBOverride??opfsChunkMiB);
-        const chunkMiB=[2,4,8,16,32].includes(requestedMiB)?requestedMiB:4;
-        target=new StreamTarget(mp4Diagnostics.instrumentOpfs(await handle.createWritable()),
-          {chunked:true,chunkSize:chunkMiB*1048576});
-      }else if(storage==='discard')target=new NullTarget();
-      else if(storage==='memory')target=new BufferTarget();
-      else throw Error('Unsupported MP4 target: '+storage);
-      output=new Output({format:new Mp4OutputFormat(),target});
-      const rate=videoBitrate==='auto'?new Quality(videoQuality):new Quality({bitrate:Number(videoBitrate)*1_000_000});
-      // Prefer the dedicated H.264 hardware engine where supported.
-      // Fall back to the previous default when the hint is unsupported.
+      const autoVbrBitrate=(w,h,rateFps,qName)=>{
+        const qMap={'very-low':0,low:.25,medium:.5,high:.75,'very-high':1};
+        const q=typeof qName==='number'&&Number.isFinite(qName)?Math.max(0,Math.min(1,qName)):(qMap[qName]??.75);
+        const base=3_000_000*Math.pow((w*h)/(1920*1080),.95)*.3*Math.exp(2.5538*q);
+        const fpsFactor=Math.sqrt(Math.max(15,rateFps)/30);
+        return Math.min(100_000_000,Math.max(2_000_000,Math.round(base*fpsFactor/1000)*1000));
+      };
+      const targetBitrate=videoBitrate==='auto'
+        ?autoVbrBitrate(width,height,fps,videoQuality)
+        :Math.min(100_000_000,Math.max(1_000_000,Math.round(Number(videoBitrate)*1_000_000)));
+      // Prefer the dedicated H.264 hardware engine with VBR + spec-compliant
+      // High Profile level (avoids quantizer-mode HW fallback / Level 5.0 throttling).
       const preference17=adaptive17?(adaptive17.acceleration==='project'?null:adaptive17.acceleration):window.__scoreMotionHardwareAccelerationOverride;
-      let acceleration='no-preference';
-      if(typeof VideoEncoder!=='undefined'&&preference17!=='no-preference'){
-        const bitRateHint=videoBitrate==='auto'?Math.min(100_000_000,Math.max(8_000_000,Math.round(width*height*fps*.14))):Number(videoBitrate)*1_000_000;
-        const codecs=width*height*fps>1920*1080*60?['avc1.640034']:
-          width*height*fps>1920*1080*30?['avc1.64002a','avc1.640034']:['avc1.420028','avc1.64002a'];
-        for(const codec of codecs){
-          try{
-            const config={codec,width,height,framerate:fps,bitrate:bitRateHint,hardwareAcceleration:'prefer-hardware'};
-            const check=await VideoEncoder.isConfigSupported(config);
-            encoderProbes.push({path:'canvas-preference',config,supported:!!check.supported});
-            if(check.supported){acceleration='prefer-hardware';break;}
-          }catch(error){encoderProbes.push({path:'canvas-preference',config:{codec,width,height,framerate:fps,bitrate:bitRateHint,hardwareAcceleration:'prefer-hardware'},supported:false,error:String(error?.message||error)});}
+      let acceleration='no-preference',probedCodec=null,useVbrRate=false;
+      if(typeof VideoEncoder!=='undefined'){
+        const codecs=width*height*fps>1920*1080*60||targetBitrate>62_500_000?['avc1.640034','avc1.640033']:
+          width*height*fps>1920*1080*30||targetBitrate>25_000_000?['avc1.64002a','avc1.640034']:['avc1.640028','avc1.64002a','avc1.420028'];
+        const prefs=preference17==='no-preference'?['no-preference']:['prefer-hardware','no-preference'];
+        outer:for(const pref of prefs){
+          for(const codec of codecs){
+            const config={codec,width,height,framerate:fps,bitrate:targetBitrate,bitrateMode:'variable',
+              latencyMode:'quality',hardwareAcceleration:pref,avc:{format:'avc'}};
+            try{
+              const check=await VideoEncoder.isConfigSupported(config);
+              encoderProbes.push({path:'canvas-preference',config,supported:!!check.supported});
+              if(check.supported){acceleration=pref;probedCodec=codec;useVbrRate=true;break outer;}
+            }catch(error){encoderProbes.push({path:'canvas-preference',config,supported:false,error:String(error?.message||error)});}
+          }
         }
       }
       const selectedEngine=adaptive17?(adaptive17.engine==='project'?videoEngine:adaptive17.engine):(window.__scoreMotionVideoEngineOverride??videoEngine);
       if(!['canvas','direct'].includes(selectedEngine))throw Error('Unknown MP4 video engine: '+selectedEngine);
-      window.__scoreMotionActiveVideoEngine=selectedEngine;
-      if(selectedEngine==='direct'){
-        // Explicit experiment. Keep CanvasSource unchanged as the production default.
-        const config=await findDirectEncoderConfig({width,height,fps,bitrate:videoBitrate,
-          acceleration:preference17||acceleration,onProbe:entry=>encoderProbes.push({path:'direct',...entry})});
-        directSource=new DirectVideoEncoderSource({canvas,fps,config,diagnostics:mp4Diagnostics});
-        source=directSource;
-        output.addVideoTrack(directSource.packetSource,{frameRate:fps});
-        window.__offlineEncoderAcceleration=config.hardwareAcceleration;
-      }else{
-        source=new CanvasSource(canvas,{codec:'avc',quality:rate,hardwareAcceleration:acceleration,
-          onEncodedSample:sample=>mp4Diagnostics.videoSample(sample),
-          onEncodedPacket:packet=>mp4Diagnostics.videoPacket(packet)});
-        window.__offlineEncoderAcceleration=acceleration;
-        output.addVideoTrack(source,{frameRate:fps});
+      const requestedMiB=Number(window.__scoreMotionOpfsChunkMiBOverride??opfsChunkMiB);
+      const chunkMiB=[2,4,8,16,32].includes(requestedMiB)?requestedMiB:4;
+      // Phase 3: Off-main-thread Web Worker H.264/AAC encoding + OPFS SyncAccessHandle
+      // eliminates Windows Defender .crswap I/O stalls and overlaps rendering with encoding.
+      if(typeof canUseWorkerEncoder==='function'&&canUseWorkerEncoder({storage,selectedEngine,generatedAudio,pipelineMode,adaptive17})&&useVbrRate&&probedCodec){
+        const directory=await navigator.storage.getDirectory(),name=`scorevideo-offline-${crypto.randomUUID()}.part`;
+        const workerConfig={codec:probedCodec,width,height,framerate:fps,bitrate:targetBitrate,bitrateMode:'variable',
+          latencyMode:'quality',hardwareAcceleration:acceleration,avc:{format:'avc'}};
+        const startedWorker=await WorkerMp4Bridge.start({
+          canvas,fps,encoderConfig:workerConfig,opfsName:name,chunkMiB,hasAudio:!!audioInfo,
+          diagnostics:mp4Diagnostics,
+          onVideoAck(frame,elapsed){times.encode[frame]=elapsed;},
+          signal:abortController.signal
+        });
+        if(startedWorker.ok){
+          workerBridge=startedWorker.bridge;
+          opfs={directory,name,handle:null};
+          actualEncoderConfig={...startedWorker.actualEncoderConfig};
+          window.__scoreMotionActiveVideoEngine=startedWorker.mode==='mux-only'?'worker-mux-opfs':'worker-opfs';
+          window.__offlineEncoderAcceleration=acceleration;
+          if(audioInfo){
+            const audioStarted=performance.now();
+            audioTask=workerBridge.streamAudioBuffer(audioInfo.buffer,seconds,()=>cancelRequested)
+              .then(res=>{audioEncodeStats=res.stats;workerAudioPackets=res.audioEncodedPackets;if(res.audioEncodeMs)audioEncodeMs=res.audioEncodeMs;})
+              .catch(error=>{audioEncodeError=error;})
+              .finally(()=>{if(!audioEncodeMs)audioEncodeMs=performance.now()-audioStarted;});
+          }
+        }else{
+          workerFallbackReason=startedWorker.code||startedWorker.error||'init-failed';
+          try{await directory.removeEntry(name);}catch(_){}
+        }
       }
-      // Larger submission queues are explicit 1080p-or-smaller canvas experiments.
-      // Keep raw packet backlog gating unchanged and the production default at 2.
-      if(!Number.isInteger(maxEncodeInFlight)||maxEncodeInFlight<1||maxEncodeInFlight>8)throw Error('maxEncodeInFlight must be between 1 and 8.');
-      const effectiveQueue=adaptive17?maxEncodeInFlight:(width*height>1920*1080||selectedEngine!=='canvas'?Math.min(maxEncodeInFlight,2):maxEncodeInFlight);
-      videoQueue=new VideoEncodeQueue(source,{maxInFlight:effectiveQueue,
-        onComplete(frame,elapsed){times.encode[frame]=elapsed;},
-        onSubmit(frame,elapsed){mp4Diagnostics.canvasSubmit(elapsed);submission1665.push(elapsed);}});
-      if(audioInfo)audioTrack=createAacSource(output);
-      await output.start();
-      if(audioTrack){
-        const audioStarted=performance.now();
-        audioTask=(generatedAudio
-          ? encodeGeneratedPianoAac(audioTrack.source,stage.meta,seconds,()=>cancelRequested,
-              abortController.signal,progress=>{window.__scoreMotionOfflineAudioProgress=progress;},
-              ()=>completed/fps)
-          : encodeAudioSamples(audioTrack.source,audioInfo.buffer,seconds,()=>cancelRequested))
-          .then(stats=>{audioEncodeStats=stats;audioTrack.source.close();})
-          .catch(error=>{audioEncodeError=error;})
-          .finally(()=>{audioEncodeMs=performance.now()-audioStarted;});
+      if(!workerBridge){
+        let target;
+        if(storage==='opfs'){
+          if(!navigator.storage?.getDirectory)throw Error('OPFS is unavailable in this browser.');
+          const directory=await navigator.storage.getDirectory(),name=`scorevideo-offline-${crypto.randomUUID()}.part`;
+          const handle=await directory.getFileHandle(name,{create:true});
+          opfs={directory,name,handle};
+          target=new StreamTarget(mp4Diagnostics.instrumentOpfs(await handle.createWritable()),
+            {chunked:true,chunkSize:chunkMiB*1048576});
+        }else if(storage==='discard')target=new NullTarget();
+        else if(storage==='memory')target=new BufferTarget();
+        else throw Error('Unsupported MP4 target: '+storage);
+        output=new Output({format:new Mp4OutputFormat(),target});
+        const rate=useVbrRate
+          ?new Quality({bitrate:targetBitrate,bitrateMode:'variable'})
+          :(videoBitrate==='auto'?new Quality(videoQuality):new Quality({bitrate:targetBitrate}));
+        window.__scoreMotionActiveVideoEngine=selectedEngine;
+        if(selectedEngine==='direct'){
+          // Explicit experiment. Keep CanvasSource unchanged as the production default.
+          const config=await findDirectEncoderConfig({width,height,fps,bitrate:videoBitrate,
+            acceleration:preference17||acceleration,onProbe:entry=>encoderProbes.push({path:'direct',...entry})});
+          actualEncoderConfig={...config};
+          directSource=new DirectVideoEncoderSource({canvas,fps,config,diagnostics:mp4Diagnostics});
+          source=directSource;
+          output.addVideoTrack(directSource.packetSource,{frameRate:fps});
+          window.__offlineEncoderAcceleration=config.hardwareAcceleration;
+        }else{
+          const canvasSourceOpts={codec:'avc',quality:rate,hardwareAcceleration:acceleration,
+            ...(useVbrRate?{bitrateMode:'variable',latencyMode:'quality'}:{}),
+            ...(probedCodec?{fullCodecString:probedCodec}:{}),
+            onEncoderConfig:cfg=>{actualEncoderConfig={...cfg};},
+            onEncodedSample:sample=>mp4Diagnostics.videoSample(sample),
+            onEncodedPacket:packet=>mp4Diagnostics.videoPacket(packet)};
+          source=new CanvasSource(canvas,canvasSourceOpts);
+          window.__offlineEncoderAcceleration=acceleration;
+          output.addVideoTrack(source,{frameRate:fps});
+        }
+        // Larger submission queues are explicit 1080p-or-smaller canvas experiments.
+        // Keep raw packet backlog gating unchanged and the production default at 2.
+        if(!Number.isInteger(maxEncodeInFlight)||maxEncodeInFlight<1||maxEncodeInFlight>8)throw Error('maxEncodeInFlight must be between 1 and 8.');
+        const effectiveQueue=adaptive17?maxEncodeInFlight:(width*height>1920*1080||selectedEngine!=='canvas'?Math.min(maxEncodeInFlight,2):maxEncodeInFlight);
+        videoQueue=new VideoEncodeQueue(source,{maxInFlight:effectiveQueue,
+          onComplete(frame,elapsed){times.encode[frame]=elapsed;},
+          onSubmit(frame,elapsed){mp4Diagnostics.canvasSubmit(elapsed);submission1665.push(elapsed);}});
+        if(audioInfo)audioTrack=createAacSource(output);
+        await output.start();
+        if(audioTrack){
+          const audioStarted=performance.now();
+          audioTask=(generatedAudio
+            ? encodeGeneratedPianoAac(audioTrack.source,stage.meta,seconds,()=>cancelRequested,
+                abortController.signal,progress=>{window.__scoreMotionOfflineAudioProgress=progress;},
+                ()=>completed/fps)
+            : encodeAudioSamples(audioTrack.source,audioInfo.buffer,seconds,()=>cancelRequested))
+            .then(stats=>{audioEncodeStats=stats;audioTrack.source.close();})
+            .catch(error=>{audioEncodeError=error;})
+            .finally(()=>{audioEncodeMs=performance.now()-audioStarted;});
+        }
       }
     }
     reportPhase('rendering');
@@ -297,11 +372,12 @@ window.ScoreOfflinePrototype={
       if(frame===cancelAtFrame)cancelRequested=true;
       if(audioEncodeError)throw audioEncodeError;
       directSource?.assertHealthy();
+      workerBridge?.assertHealthy();
       if(cancelRequested)throw Error('Cancelled');
       // Pause BEFORE stage.seek()/compose(): prevent thousands of GPU-backed
       // VideoSamples from accumulating beyond encoder throughput.
       const packetWaitStart=performance.now();
-      if(videoQueue&&backlogLimit>0){
+      if((videoQueue||workerBridge)&&backlogLimit>0){
         if(mp4Diagnostics.unencodedFrames>=backlogLimit)backlogHits1665++;
         await mp4Diagnostics.waitForEncoderRoom(backlogLimit,{signal:abortController.signal});
       }
@@ -352,7 +428,12 @@ window.ScoreOfflinePrototype={
       // GPU composition to overlap a bounded number of encoder submissions.
       // The queue records full submission latency separately from time spent
       // waiting for an available slot (encoder backpressure).
-      if(videoQueue){
+      if(workerBridge){
+        times.encode.push(0);
+        const submitMs=workerBridge.submitFrame(canvas,frame,time,1/fps);
+        submission1665.push(submitMs);
+        times.encodeBackpressure.push(0);
+      }else if(videoQueue){
         times.encode.push(0);
         times.encodeBackpressure.push(await videoQueue.add(time,1/fps,frame));
       }else{times.encode.push(0);times.encodeBackpressure.push(0);}
@@ -371,29 +452,49 @@ window.ScoreOfflinePrototype={
           encodeInFlight:videoQueue?.inFlight||0,encodePeakInFlight:videoQueue?.peakInFlight||0,
           encodeMaxInFlight:videoQueue?.maxInFlight||0,
           encoderBacklogLimit:backlogLimit,mp4:mp4Diagnostics.snapshot()};
-        jsHeapPeak=Math.max(jsHeapPeak,performance.memory?.usedJSHeapSize||0);await new Promise(resolve=>setTimeout(resolve,0));}
+        jsHeapPeak=Math.max(jsHeapPeak,performance.memory?.usedJSHeapSize||0);await yieldTurn();}
     }
     // All outstanding video frames must be encoded before muxer finalization.
     // The last progress display used to remain stuck at frameCount-14 even
     // while the output was draining/finalizing. Expose each actual stage.
-    if(videoQueue){const drainStarted=performance.now();await awaitFinalStep(videoQueue.drain(),'draining-video');
-      if(directSource)await awaitFinalStep(directSource.drain(),'draining-encoder');
-      videoDrainMs=performance.now()-drainStarted;source.close();}
-    const audioWaitStarted=performance.now();if(audioTask)await awaitFinalStep(audioTask,'draining-audio',Math.max(180000,Math.ceil(seconds*1000)));
-    audioWaitMs=performance.now()-audioWaitStarted;
-    if(audioEncodeError)throw audioEncodeError;
-    if(cancelRequested)throw Error('Cancelled');
-    const finalizeStarted=performance.now();if(output)await awaitFinalStep(output.finalize(),'finalizing-mp4');finalized=true;
-    const finalizeMs=performance.now()-finalizeStarted;
+    let finalizeMs=0;
+    if(workerBridge){
+      const audioWaitStarted=performance.now();
+      if(audioTask)await awaitFinalStep(audioTask,'draining-audio',Math.max(180000,Math.ceil(seconds*1000)));
+      audioWaitMs=performance.now()-audioWaitStarted;
+      if(audioEncodeError)throw audioEncodeError;
+      if(cancelRequested)throw Error('Cancelled');
+      const fin=await workerBridge.finalize({
+        onPhase:phase=>reportPhase(phase),
+        signal:abortController.signal,
+        timeoutMs:Math.max(180000,Math.ceil(seconds*1000))
+      });
+      videoDrainMs=fin.videoDrainMs||0;
+      finalizeMs=fin.finalizeMs||0;
+      if(fin.audioEncodedPackets)workerAudioPackets=fin.audioEncodedPackets;
+      if(fin.audioEncodeMs)audioEncodeMs=fin.audioEncodeMs;
+      finalized=true;
+    }else{
+      if(videoQueue){const drainStarted=performance.now();await awaitFinalStep(videoQueue.drain(),'draining-video');
+        if(directSource)await awaitFinalStep(directSource.drain(),'draining-encoder');
+        videoDrainMs=performance.now()-drainStarted;source.close();}
+      const audioWaitStarted=performance.now();if(audioTask)await awaitFinalStep(audioTask,'draining-audio',Math.max(180000,Math.ceil(seconds*1000)));
+      audioWaitMs=performance.now()-audioWaitStarted;
+      if(audioEncodeError)throw audioEncodeError;
+      if(cancelRequested)throw Error('Cancelled');
+      const finalizeStarted=performance.now();if(output)await awaitFinalStep(output.finalize(),'finalizing-mp4');finalized=true;
+      finalizeMs=performance.now()-finalizeStarted;
+    }
     if(cancelRequested)throw Error('Cancelled');
     if(adaptiveTransfer&&(!composer?.pipeline163?.direct||!composer.pipeline163.directCalls||composer.pipeline163.calls!==composer.pipeline163.directCalls||composer.pipeline163.bytes!==0))throw Error('Adaptive direct transfer was not exercised consistently');
     reportPhase('reading-file');
     const readStarted=performance.now();
+    if(opfs&&!opfs.handle)opfs.handle=await opfs.directory.getFileHandle(opfs.name);
     const resultFile=opfs?await awaitFinalStep(opfs.handle.getFile(),'reading-file'):null;
     readFileMs=performance.now()-readStarted;
     const bytes=resultFile?.size||output?.target.buffer?.byteLength||0;
     if(capturePixels&&composer)throw Error('GPU 합성에서는 Canvas2D 픽셀 캡처를 지원하지 않습니다.');
-    if(output&&storage!=='discard'){
+    if((output||workerBridge)&&storage!=='discard'){
       window.__offlineResult=resultFile||new Blob([output.target.buffer],{type:'video/mp4'});
       if(opfs){const {directory,name}=opfs;releaseResult=()=>directory.removeEntry(name);}
     }else window.__offlineResult=null;
@@ -402,9 +503,11 @@ window.ScoreOfflinePrototype={
     const fxScore=stage?.scoreGpu?'pixi':'canvas';
     reportPhase('completed',{mp4:mp4Diagnostics.snapshot()});
     const result={mode,pianoMode,pianoOptimizationApplied:false,scoreGlow,startSeconds,width,height,fps,seconds,frames:completed,bytes,
-      videoEngine:pipelineMode&&!videoQueue?null:window.__scoreMotionActiveVideoEngine||'canvas',directEncoder:directSource?.snapshot()||null,
+      videoEngine:pipelineMode&&!videoQueue&&!workerBridge?null:window.__scoreMotionActiveVideoEngine||'canvas',directEncoder:directSource?.snapshot()||null,
+      workerPipeline:workerBridge?workerBridge.snapshot():(workerFallbackReason?{active:false,fallbackReason:workerFallbackReason}:null),
       ...(svgProfile165?{svgOptimization165:{version:'2.0.7.16.6.2',enabled:svgProfile165.optimize,stats:composer?.svg165?{...composer.svg165}:null,samples:svgSamples165,sampleMs:svgSampleMs165,scope:'Frame-local camera-grid and oversized visible miss pairs; max 2 concurrent requests; verified native cache reuse/prune; logical budget may be exceeded by current-frame working set; raw sample SHA-256'}}:{}),
       ...(instant174?.hints?{instant174:guard174?guard174.report():{transfer:false,reason:'no-compatible-device-hint',checks:[]}}:{}),
+      ...(autoTransfer176&&guard174?{autoTransferGuard:guard174.report()}:{}),
       ...(adaptiveTransfer?{adaptiveTextureTransfer:{mode:'direct-transfer',mirror:{...composer.pipeline163}}}:{}),
       ...(pipelineMode?{pipelineDiagnostics:{version:'2.0.7.16.3',mode:pipelineMode,mirror:composer?.pipeline163?{...composer.pipeline163}:null,
         gpuCompletion:gpuSyncTimes163.length?summary(gpuSyncTimes163):null,gpuContexts:gpuContexts163,parity:parity163,parityMs:parityMs163,
@@ -418,15 +521,15 @@ window.ScoreOfflinePrototype={
         visibility:{...visibility,end:document.visibilityState||'unknown'},
         scene:Object.fromEntries(Object.entries(sceneProfile).map(([name,values])=>[name,{...summary(values),samples:values.length}])),
         timingScope:'Synchronous CPU wall time of calls; GPU work may be deferred or charged to a later call. Do not sum overlapping metrics.',
-        encoderProbes,encoderPreferenceOverride:window.__scoreMotionHardwareAccelerationOverride??null},
-      encoderAcceleration:pipelineMode&&!videoQueue?null:window.__offlineEncoderAcceleration||'no-preference',finalStagesMs:Object.fromEntries(
+        encoderProbes,actualEncoderConfig,encoderPreferenceOverride:window.__scoreMotionHardwareAccelerationOverride??null},
+      encoderAcceleration:pipelineMode&&!videoQueue&&!workerBridge?null:window.__offlineEncoderAcceleration||'no-preference',finalStagesMs:Object.fromEntries(
         Object.entries(phaseTimes).map(([name,time])=>[name,Math.round(time-started)])),
       fxRendererRequested:fxRequested,fxRendererPiano:fxPiano,fxRendererScore:fxScore,
       fxPianoStats:stage?.piano?.gpu?.stats()||null,fxScoreStats:stage?.scoreGpu?.stats()||null,
       audioMode,storage:storage==='discard'?'discard':opfs?'opfs':'memory',audioInputBytes:audioInfo?.inputBytes||0,
       audioFetchMs:+(audioInfo?.fetchMs||0).toFixed(2),audioDecodeMs:+(audioInfo?.decodeMs||0).toFixed(2),
       audioEncodeMs:+audioEncodeMs.toFixed(2),audioWaitMs:+audioWaitMs.toFixed(2),
-      audioEncodedPackets:audioTrack?.packetCount||0,audio:audioEncodeStats,
+      audioEncodedPackets:workerBridge?workerAudioPackets:(audioTrack?.packetCount||0),audio:audioEncodeStats,
       generatedAudio,generatedAudioProgress:window.__scoreMotionOfflineAudioProgress,
       wallSec:+((performance.now()-started)/1000).toFixed(2),scene:summary(times.scene),compose:summary(times.compose),scoreOverlay:summary(times.scoreOverlay),scoreOverlayStats:null,staticHeads:null,titleDrawCalls:0,titleSkipped:0,background:summary(times.background),piano:summary(times.piano),pianoPaint:summary(times.pianoPaint),pianoCopy:summary(times.pianoCopy),pianoCalls:0,pianoResizes:0,pianoCopiedPixels:0,pianoDrawInfo:null,spriteCreates:0,spriteHits:0,spriteBuildMs:0,peakSpriteBytes:0,spriteEvictions:0,jsHeapStart,jsHeapPeak,jsHeapEnd:performance.memory?.usedJSHeapSize||null,score:summary(times.score),effects:summary(times.effects),svgDecode:summary(times.svgDecode),svgDecodes,svgCacheHits,svgSliceStats,visibleSvgTiles,rasterCachePeakBytes,pianoLayerInfo,keyboardCamera,keyboardPixelProbe,encode:summary(times.encode),encodeBackpressure:summary(times.encodeBackpressure),
       encoderPacketWait:summary(times.encoderPacketWait),encoderBacklogLimit:backlogLimit,requestedEncodeInFlight:maxEncodeInFlight,
@@ -453,12 +556,17 @@ window.ScoreOfflinePrototype={
     const settleWithin=async(promise,ms=12000)=>{let timer;try{return await Promise.race([promise,new Promise(resolve=>{timer=setTimeout(resolve,ms);})]);}finally{clearTimeout(timer);}};
     if(videoQueue)try{await settleWithin(videoQueue.settle());}catch(_){}
     directSource?.abort();
+    if(workerBridge)try{await settleWithin(workerBridge.abort(),2500);}catch(_){}
     if(output&&!finalized)try{await settleWithin(output.cancel());}catch(_){}
     if(audioTask)try{await settleWithin(audioTask);}catch(_){}
     if(opfs)try{await opfs.directory.removeEntry(opfs.name);releaseResult=null;window.__offlineResult=null;}catch(clean){if(adaptive17||instant174)throw Object.assign(Error(String(error?.message||error)+'; OPFS cleanup: '+String(clean?.message||clean)),{cleanupUnconfirmed:true});}
     throw error;}
   finally{
     document.removeEventListener?.('visibilitychange',onVisibility);
+    stage?.viewport?.classList?.remove('score-export-gpu-active');
+    exportFilterStyle?.remove?.();
+    if(workerBridge)try{workerBridge.terminate();}catch(_){}
+    if(yieldChannel){yieldChannel.port1.onmessage=null;yieldChannel.port1.close();yieldChannel.port2.close();}
     activeAbort=null;audioInfo=null;
     audit1665?.close();
     composer?.close();
